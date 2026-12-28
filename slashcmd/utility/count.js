@@ -1,21 +1,10 @@
-const {Client, CommandInteraction} = require('discord.js')
-const Schema = require('../../schemas/count')
+const Count = require("../../schemas/count");
+
 module.exports = {
-    name:'count',
-    description:'Check the next Count',
-    permissions: ['SEND_MESSAGES'],
-
-/**
-     * 
-     * @param {Client} client 
-     * @param {CommandInteraction} interaction 
-     */
-   run:async  (client, interaction)  =>{
-
-        Schema.findOne({Guild:interaction.guild.id}, async(err, data) => {
-            if(data) {
-               return interaction.reply({content:`Next Count In <#${data.Channel}> is ${data.Count + 1}`, ephemeral:true})
-            }
-        })
-    }
-}
+  name: "count",
+  description: "Check the next Count",
+  run: async (client, interaction) => {
+    const data = await Count.findOne({ Guild: interaction.guildId }).lean();
+    await interaction.followUp(data ? `Next Count In <#${data.Channel}> is ${data.Count + 1}` : "There is no counting channel in this server");
+  },
+};

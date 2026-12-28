@@ -1,27 +1,17 @@
-const {Client, Message, MessageEmbed} = require('discord.js');
-require("dotenv").config();
-const ownerID = process.env.ownerid; 
-const schema = require('../../schemas/blacklist-server')
+const Blacklist = require("../../schemas/blacklist-server");
+const { isOwner } = require("../../classes/util");
 
 module.exports = {
-    name:'blacklist-add',
-    description:'Adds Servers to Blacklist the Bot, causes commands to stop working in that set server(Owner Only)',
-
-    async execute(message,args,client){
-
-        if(message.author.id !== ownerID) return;
-        const id = args[0];
-        if(!id) return message.channel.send({content:"Please specify a server id to blacklist"}) 
-        if(!client.guilds.cache.has(id)) return message.channel.send({content:"I am not in that server"}) 
-
-        schema.findOne({Server: id}, async(err, data) =>{
-            if(data) return message.channel.send({content:"Server has already been blacklisted"}) 
-
-            new schema({
-                Server: id
-            }).save()
-            message.channel.send({content:`Blacklisted Server ${id}`}) 
-        })
-
-    }
-}
+  name: "blacklist-add",
+  description: "Adds Servers to Blacklist the Bot, causes commands to stop working in that set server(Owner Only)",
+  usage: "<server id>",
+  async execute(message, args, client) {
+    if (!isOwner(message.author.id)) return message.channel.send("Owner Only Command");
+    const [id] = args;
+    if (!id) return message.channel.send("Please specify a server id to blacklist");
+    if (!client.guilds.cache.has(id)) return message.channel.send("I am not in that server");
+    if (await Blacklist.exists({ Server: id })) return message.channel.send("Server has already been blacklisted");
+    await Blacklist.create({ Server: id });
+    return message.channel.send(`Blacklisted Server ${id}`);
+  },
+};

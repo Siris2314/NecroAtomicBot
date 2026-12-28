@@ -1,61 +1,24 @@
-const {Client, CommandInteraction, ContextMenuInteraction} = require('discord.js')
+const { ApplicationCommandType } = require("discord.js");
+const { requireVoice, reportError } = require("../../classes/music/helpers");
+const resolver = require("../../classes/music/resolver");
 
 module.exports = {
-    name:'playcontext',
-    type:'MESSAGE',
-
-    /**
-     * 
-     * 
-     * 
-     * 
-     * @param {Client} client
-     * @param {ContextMenuInteraction} interaction
-     * 
-     * 
-     */
-
-
-    run: async (client, interaction) => {
-
-
-    try{
-
-        const msg = await interaction.channel.messages.fetch(interaction.targetId);
-
-        const vc = interaction.member.voice.channel
-
-        if(!vc) return interaction.followUp({content:'Must be in VC to play command'})
-
-
-
-        let queue = client.player.createQueue(interaction.guild.id,  {
-            data: interaction});
-        await queue.join(vc)
-
-
-        const query = String(msg);
-
-
-
-       if(query.includes('https://open.spotify.com/playlist/') || query.includes('https://www.youtube.com/playlist') || query.includes("https://open.spotify.com/album")){
-        let song = await queue.playlist(query).catch(_ => {
-            if(!queue)
-                queue.stop();
-        });
-        interaction.followUp({content:'Queueing your songs......'})
-        }   else {
-        let song = await queue.play(query).catch(_ => {
-            data: { custom: 'fields' }
-            if(!queue)
-                queue.stop();
-        });
-        interaction.followUp({content:'Queueing your songs......'})
-
-
+  name: "playcontext",
+  type: ApplicationCommandType.Message,
+  run: async (client, interaction) => {
+    if (!(await requireVoice(client, interaction))) return;
+    const text = interaction.targetMessage.content.trim();
+    if (!text) return interaction.followUp("That message has no text to play.");
+    try {
+      const link = text.match(/https?:\/\/[^\s<>]+/)?.[0];
+      const result =
+        (await resolver.resolve(link ?? text, interaction.user.username)) ??
+        { songs: await resolver.search(text.slice(0, 200), 1, interaction.user.username) };
+      if (!result.songs.length) return interaction.followUp("I found no songs for that message.");
+      await interaction.followUp("Queueing your songs......");
+      await client.player.enqueue(interaction, result);
+    } catch (error) {
+      await reportError(interaction, error);
     }
-    }catch(err){
-        interaction.channel.send('An Error Has Occured')
-    }
-}
-}
+  },
+};

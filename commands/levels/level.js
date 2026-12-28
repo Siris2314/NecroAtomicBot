@@ -1,267 +1,79 @@
-const Levels = require('discord-xp')
-const Canvas = require('canvas')
-Discord = require(`discord.js`)
-const { registerFont } = require('canvas')
-registerFont('./assets/Poppins-Regular.ttf', { family: 'Poppins-Regular' })
-registerFont('./assets/Poppins-SemiBold.ttf', { family: 'Poppins-Bold' })
+const { asset, createCanvas, fitText, loadAvatar, loadImage, roundedPath, toPNG } = require("../../classes/canvas");
+const { fetch: fetchLevel, xpFor } = require("../../classes/levels");
+const { fetchTime } = require("../../classes/voicelevels");
+const { findMember } = require("../../classes/target");
+
+const WIDTH = 1080;
+const HEIGHT = 400;
+
+/** @param {{ level: number, xp: number, position: number | null, voiceTime: number }} stats */
+async function drawCard(member, stats) {
+  const canvas = createCanvas(WIDTH, HEIGHT);
+  const ctx = canvas.getContext("2d");
+  const [background, avatar] = await Promise.all([loadImage(asset("background.jpg")), loadAvatar(member.user, 256)]);
+
+  roundedPath(ctx, 0, 0, WIDTH, HEIGHT, 50);
+  ctx.clip();
+  const scale = Math.max(WIDTH / background.width, HEIGHT / background.height);
+  ctx.drawImage(
+    background,
+    (WIDTH - background.width * scale) / 2, (HEIGHT - background.height * scale) / 2,
+    background.width * scale, background.height * scale
+  );
+  ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+  ctx.fillRect(40, 0, 240, HEIGHT);
+
+  ctx.save();
+  roundedPath(ctx, 70, 30, 180, 180, 30);
+  ctx.clip();
+  ctx.drawImage(avatar, 70, 30, 180, 180);
+  ctx.restore();
+
+  const box = (x, y, width, height, radius, color) => {
+    roundedPath(ctx, x, y, width, height, radius);
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+  const label = (text, x, y, maxWidth, size, align = "left") => {
+    ctx.fillStyle = "#ffffff";
+    ctx.shadowColor = "#000000";
+    ctx.shadowBlur = 15;
+    ctx.textAlign = align;
+    fitText(ctx, text, x, y, maxWidth, size, "Poppins Bold");
+    ctx.shadowBlur = 0;
+  };
+
+  box(70, 240, 180, 50, 10, "#6eaedb");
+  label(stats.position ? `Rank #${stats.position}` : "No rank", 160, 276, 165, 30, "center");
+  box(70, 320, 180, 50, 10, "#6eaedb");
+  label(`${stats.xp.toLocaleString("en-US")} XP`, 160, 356, 165, 30, "center");
+
+  label(member.user.username, 320, 80, 400, 39);
+  label(member.guild.name, 320, 120, 400, 30);
+  label(`LEVEL: ${stats.level}`, 1025, 80, 300, 55, "right");
+
+  const start = xpFor(stats.level);
+  const next = xpFor(stats.level + 1);
+  const progress = Math.min(1, Math.max(0, (stats.xp - start) / (next - start)));
+  box(320, 160, 730, 50, 15, "rgba(255, 255, 255, 0.2)");
+  if (progress > 0) box(320, 160, Math.max(30, 730 * progress), 50, 15, "rgba(255, 0, 0, 0.6)");
+  label(`${stats.xp.toLocaleString("en-US")}/${next.toLocaleString("en-US")}`, 685, 196, 700, 30, "center");
+
+  box(320, 305, 730, 70, 15, "rgba(0, 0, 0, 0.35)");
+  const hours = Math.floor(stats.voiceTime / 3_600_000);
+  const minutes = Math.floor((stats.voiceTime % 3_600_000) / 60_000);
+  label(`Time in voice channels: ${hours} h ${minutes} min`, 685, 350, 700, 28, "center");
+  return toPNG(canvas);
+}
 
 module.exports = {
-    name:'level',
-    description:'Returns levels of a user',
-
-    async execute(message,args,client){
-
-        const badges = [1, 8];
-        for (let i = badges[0]; i <= badges[1]; i++) client[`badge${i}`] = null;
-        setBadge = function (variable, value) {
-            if (Number(variable) > 0 && Number(variable) < 10) {
-                if (Number(variable) === 1) client.badge1 = value;
-                if (Number(variable) === 2) client.badge2 = value;
-                if (Number(variable) === 3) client.badge3 = value;
-                if (Number(variable) === 4) client.badge4 = value;
-                if (Number(variable) === 5) client.badge5 = value;
-                if (Number(variable) === 6) client.badge6 = value;
-                if (Number(variable) === 7) client.badge7 = value;
-                if (Number(variable) === 8) client.badge8 = value;
-                if (Number(variable) === 9) client.badge9 = value;
-                return client;
-            }
-        }
-
-        const member = message.mentions.members.first() || message.member;
-        const canvas = Canvas.createCanvas(1080, 400),
-        ctx = canvas.getContext('2d')
-       
-
-        const user = await Levels.fetch(member.id, message.guild.id)
-
-        const neededXp = Levels.xpFor(parseInt(user.level) + 1)
-
-        let BackgroundRadius = '50', 
-        BackGroundImg = 'https://cdn.discordapp.com/attachments/765926464628719627/877945787429044274/images_1.png',
-        AttachmentName = 'rank.png',
-        Username = member.user.username,
-        DrawLayerColor = '#000000',
-        DrawLayerOpacity = '0.4',
-        BoxColor = '#6eaedb', 
-        LevelBarFill = '#FF0000', //
-        LevelBarBackground = '#ffffff',
-        Rank = user.level,
-        TextEXP = user.xp,
-        TextReputation = `#${member.user.discriminator}`,
-        BarRadius = '15',
-        TextXpNeded = "{current}/{needed}",
-        CurrentXP = user.xp,
-        NeededXP = neededXp
-
-        ctx.beginPath();
-        ctx.moveTo(0 + Number(BackgroundRadius), 0);
-        ctx.lineTo(0 + 1080 - Number(BackgroundRadius), 0);
-        ctx.quadraticCurveTo(0 + 1080, 0, 0 + 1080, 0 + Number(BackgroundRadius));
-        ctx.lineTo(0 + 1080, 0 + 400 - Number(BackgroundRadius));
-        ctx.quadraticCurveTo(
-            0 + 1080,
-            0 + 400,
-            0 + 1080 - Number(BackgroundRadius),
-            0 + 400
-        );
-
-        ctx.lineTo(0 + Number(BackgroundRadius), 0 + 400);
-        ctx.quadraticCurveTo(0, 0 + 400, 0, 0 + 400 - Number(BackgroundRadius));
-        ctx.lineTo(0, 0 + Number(BackgroundRadius));
-        ctx.quadraticCurveTo(0, 0, 0 + Number(BackgroundRadius), 0);
-        ctx.closePath();
-        ctx.clip();
-        ctx.fillStyle = "#000000";
-        ctx.fillRect(0, 0, 1080, 400);
-        let background = await Canvas.loadImage(BackGroundImg);
-        ctx.drawImage(background, 0, 0, 1080, 400);
-        ctx.restore();
-
-        ctx.fillStyle = DrawLayerColor;
-        ctx.globalAlpha = DrawLayerOpacity;
-        ctx.fillRect(40, 0, 240, canvas.height);
-        ctx.globalAlpha = 1;
-
-        function RoundedBox(ctx, x, y, width, height, radius) {
-            ctx.beginPath();
-            ctx.moveTo(x + radius, y);
-            ctx.lineTo(x + width - radius, y);
-            ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
-            ctx.lineTo(x + width, y + height - radius);
-            ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
-            ctx.lineTo(x + radius, y + height);
-            ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
-            ctx.lineTo(x, y + radius);
-            ctx.quadraticCurveTo(x, y, x + radius, y);
-            ctx.closePath();
-        }
-
-        let avatar = await Canvas.loadImage(member.user.displayAvatarURL({ dynamic: true, format: 'png' }));
-        ctx.save();
-        RoundedBox(ctx, 40 + 30, 30, 180, 180, 30);
-        ctx.strokeStyle = '#BFC85A22'
-        ctx.stroke()
-        ctx.clip();
-        ctx.drawImage(avatar, 40 + 30, 30, 180, 180);
-        ctx.restore();
-
-
-        ctx.save();
-        RoundedBox(ctx, 40 + 30, 30 + 180 + 30, 180, 50, 10)
-        ctx.strokeStyle = '#BFC85A22'
-        ctx.stroke();
-        ctx.clip();
-        ctx.fillStyle = BoxColor;
-        ctx.globalAlpha = "1";
-        ctx.fillRect(40 + 30, 30 + 180 + 30, 180, 50, 50);
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = "#ffffff";
-        ctx.shadowColor = '#000000';
-        ctx.shadowBlur = 20;
-        ctx.shadowOffsetX = 1;
-        ctx.shadowOffsetY = 1;
-        ctx.font = '32px "Poppins-Bold"'
-        ctx.textAlign = "center";
-        ctx.fillText(TextReputation, 40 + 30 + 180 / 2, 30 + 180 + 30 + 38);
-        ctx.restore()
-
-
-        ctx.save();
-        RoundedBox(ctx, 40 + 30, 30 + 180 + 30 + 50 + 30, 180, 50, 10)
-        ctx.strokeStyle = '#BFC85A22'
-        ctx.stroke();
-        ctx.clip();
-        ctx.fillStyle = BoxColor;
-        ctx.globalAlpha = "1";
-        ctx.fillRect(40 + 30, 30 + 180 + 30 + 50 + 30, 180, 50);
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = "#ffffff";
-        ctx.shadowColor = '#000000';
-        ctx.shadowBlur = 20;
-        ctx.shadowOffsetX = 1;
-        ctx.shadowOffsetY = 1;
-        ctx.font = '32px "Poppins-Bold"'
-        ctx.textAlign = "center";
-        ctx.fillText(TextEXP, 40 + 30 + 180 / 2, 30 + 180 + 30 + 30 + 50 + 38);
-        ctx.restore()
-
-        ctx.save()
-        ctx.textAlign = "left";
-        ctx.fillStyle = "#ffffff";
-        ctx.shadowColor = '#000000';
-        ctx.shadowBlur = 15;
-        ctx.shadowOffsetX = 1;
-        ctx.shadowOffsetY = 1;
-        ctx.font = '39px "Poppins-Bold"'
-        ctx.fillText(Username, 390, 80);
-        ctx.restore()
-
-        ctx.save()
-        ctx.textAlign = "right";
-        ctx.fillStyle = "#ffffff";
-        ctx.shadowColor = '#000000';
-        ctx.shadowBlur = 15;
-        ctx.shadowOffsetX = 1;
-        ctx.shadowOffsetY = 1;
-        ctx.font = '55px "Poppins-Bold"'
-        ctx.fillText("LEVEL: " + Rank, canvas.width - 50 - 5, 80);
-        ctx.restore()
-
-        ctx.save()
-        ctx.textAlign = "left";
-        ctx.fillStyle = "#ffffff";
-        ctx.shadowColor = '#000000';
-        ctx.shadowBlur = 15;
-        ctx.shadowOffsetX = 1;
-        ctx.shadowOffsetY = 1;
-        ctx.font = '30px "Poppins-Bold"'
-        ctx.fillText(message.guild.name, 390, 120);
-        ctx.restore()
-
-        ctx.save();
-        RoundedBox(ctx, 390, 305, 660, 70, Number(15))
-        ctx.strokeStyle = '#BFC85A22'
-        ctx.stroke();
-        ctx.clip();
-        ctx.fillStyle = "#ffffff";
-        ctx.globalAlpha = "0.2";
-        ctx.fillRect(390, 305, 660, 70);
-        ctx.restore()
-        const badgeNames = [
-            '1', '2', '3',
-            '4', '5', '6',
-            '7', '8'
-        ];
-        for (let index = 0; index < badgeNames.length; index++) {
-            let badge = `badge${index + 1}`
-            if (!client[badge]) {
-                ctx.fillStyle = "#ffffff";
-                ctx.globalAlpha = "0.2";
-                ctx.textAlign = "center";
-                ctx.font = '90px "Poppins-Bold"'
-                ctx.fillText(".", 75 * index + 450, 345);
-            } else {
-                ctx.globalAlpha = 1;
-                let badgeImg = await Canvas.loadImage(
-                    ['bronze', 'silver', 'gold', 'diamond'].includes(client[badge].toLowerCase()) ?
-                        `${__dirname}/${badgeNames[index]}_${client[badge].toLowerCase()}.png` :
-                        client[badge]
-                );
-                ctx.drawImage(badgeImg, 75 * index + 420, 315, 50, 50);
-            }
-        }
-
-        ctx.save();
-        RoundedBox(ctx, 390, 145, 660, 50, Number(BarRadius))
-        ctx.strokeStyle = '#BFC85A22'
-        ctx.stroke();
-        ctx.clip();
-        ctx.fillStyle = LevelBarBackground;
-        ctx.globalAlpha = "0.2";
-        ctx.fillRect(390, 145, 660, 50, 50);
-        ctx.restore()
-
-
-        const percent = (100 * CurrentXP) / NeededXP;
-        const progress = (percent * 660) / 100;
-
-        const latestXP = Number(CurrentXP) - Number(NeededXP);
-        ctx.save();
-        RoundedBox(ctx, 390, 145, progress, 50, Number(BarRadius))
-        ctx.strokeStyle = '#BFC85A22'
-        ctx.stroke();
-        ctx.clip();
-        ctx.fillStyle = LevelBarFill;
-        ctx.globalAlpha = "0.5";
-        ctx.fillRect(390, 145, progress, 50, 50);
-        ctx.restore()
-
-        const textXPEdited = TextXpNeded
-            .replace(/{needed}/g, NeededXP)
-            .replace(/{current}/g, CurrentXP)
-            .replace(/{latest}/g, latestXP);
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#ffffff";
-        ctx.globalAlpha = 1;
-        ctx.font = '30px "Poppins-Bold"'
-        ctx.fillText(
-            textXPEdited,
-            730,
-            180
-        );
-
-
-        const attachment = new Discord.MessageAttachment(canvas.toBuffer(), AttachmentName);
-
-        message.channel.send({files: [attachment]});
-
-
-
-
-
-
-    
-
-}
-}
+  name: "level",
+  description: "Returns levels of a user",
+  usage: "[@user]",
+  drawCard,
+  async execute(message, args) {
+    const member = (await findMember(message, args[0])) ?? message.member;
+    const [level, voiceTime] = await Promise.all([fetchLevel(member.id, message.guild.id), fetchTime(member.id, message.guild.id)]);
+    await message.channel.send({ files: [{ attachment: await drawCard(member, { ...level, voiceTime }), name: "rank.png" }] });
+  },
+};

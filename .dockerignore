@@ -1,0 +1,10 @@
+.git
+.env
+node_modules
+data
+logs
+internal
+images
+database.sqlite
+*.md
+docker-compose.yml

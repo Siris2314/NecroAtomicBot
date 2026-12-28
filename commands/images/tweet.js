@@ -1,20 +1,12 @@
-const Meme = require("memer-api");
-require("dotenv").config();
-const key = process.env.memeapi
-const memer = new Meme(key);
-const Discord = require('discord.js')
+const { tweet } = require("../../classes/memes");
+const { truncate } = require("../../classes/util");
 
 module.exports = {
-    name:'twmeme',
-    description:'Twitter Meme Command',
-
-    async execute(message, args,client){
-        const avatar = message.author.displayAvatarURL({format: 'png'})
-        const text = args.join(" ")
-        const username = message.author.username;
-        memer.tweet(avatar, username,text).then(image => {
-            const attachment = new Discord.MessageAttachment(image, "delete.png");
-            message.channel.send({files: [attachment]});
-        })
-    }
-}
+  name: "twmeme",
+  description: "Twitter Meme Command",
+  usage: "<text>",
+  async execute(message, args) {
+    if (!args.length) return message.channel.send("Please provide the text of the tweet");
+    return message.channel.send({ files: [{ attachment: await tweet(message.author, truncate(args.join(" "), 280)), name: "tweet.png" }] });
+  },
+};

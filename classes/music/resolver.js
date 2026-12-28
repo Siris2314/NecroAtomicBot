@@ -1,0 +1,112 @@
+// Turns what a member typed (a link or a search) into songs for the queue.
+const spotify = require("spotify-url-info")(fetch);
+const ytdlp = require("./ytdlp");
+const { formatSeconds } = require("../util");
+
+const MAX_PLAYLIST = 200;
+const YOUTUBE_HOSTS = /^(www\.|m\.|music\.)?youtube\.com$|^youtu\.be$/;
+const SOUNDCLOUD_HOSTS = /^(www\.|m\.|on\.)?soundcloud\.com$/;
+
+class UserError extends Error {}
+
+/** "Song (Official Video)" -> "Song" */
+const cleanName = (name) =>
+  name.replace(/\s*[([][^)\]]*(official|video|audio|lyrics?|visuali[sz]er|remaster(ed)?|\bHD\b|\b4K\b)[^)\]]*[)\]]/gi, "").trim() || name;
+
+function toSong(entry, requestedBy) {
+  const isYouTube = /youtube/i.test(entry.ie_key ?? entry.extractor_key ?? "") || /^[\w-]{11}$/.test(entry.id ?? "");
+  const url = entry.webpage_url ?? (isYouTube ? `https://www.youtube.com/watch?v=${entry.id}` : entry.url);
+  return {
+    name: cleanName(entry.title ?? url),
+    author: entry.channel ?? entry.uploader ?? "",
+    url,
+    seconds: entry.duration ?? 0,
+    duration: entry.live_status === "is_live" || entry.is_live ? "LIVE" : entry.duration ? formatSeconds(entry.duration) : "Unknown",
+    thumbnail: entry.thumbnail ?? entry.thumbnails?.at(-1)?.url ?? (isYouTube ? `https://i.ytimg.com/vi/${entry.id}/hqdefault.jpg` : null),
+    requestedBy,
+  };
+}
+
+/** Deleted and private videos stay in YouTube playlists as empty entries. */
+const isPlayable = (entry) => entry && !/^\[(private|deleted) video\]$/i.test(entry.title ?? "");
+
+function toSpotifySong(track, image, requestedBy) {
+  const id = track.uri?.split(":")[2];
+  return {
+    name: track.artist ? `${track.artist} - ${track.name}` : track.name,
+    author: track.artist ?? "",
+    url: id ? `https://open.spotify.com/track/${id}` : null,
+    seconds: Math.round((track.duration ?? 0) / 1000),
+    duration: formatSeconds((track.duration ?? 0) / 1000),
+    thumbnail: image ?? null,
+    // Spotify does not let other programs play its audio, so the same song is searched on YouTube.
+    search: `${track.artist ?? ""} ${track.name}`.trim(),
+    requestedBy,
+  };
+}
+
+async function fromSpotify(url, requestedBy) {
+  const type = url.pathname.match(/\/(track|album|playlist|artist)\/\w+/)?.[1];
+  if (!type) throw new UserError("I can only play Spotify tracks, albums, playlists and artists.");
+  let details;
+  try {
+    details = await spotify.getDetails(url.href);
+  } catch (error) {
+    console.error("[music] Spotify:", error.message.split("\n")[0]);
+    throw new UserError("I could not read that Spotify link. Private playlists cannot be opened.");
+  }
+  const songs = details.tracks.filter((track) => track?.name).map((track) => toSpotifySong(track, details.preview.image, requestedBy));
+  if (type === "track") return { songs: songs.slice(0, 1) };
+  return { songs, playlist: { name: details.preview.title, thumbnail: details.preview.image } };
+}
+
+async function fromLink(url, requestedBy) {
+  const isPlaylist =
+    url.pathname === "/playlist" || url.pathname.includes("/sets/") || (url.searchParams.has("list") && !url.searchParams.has("v") && !/youtu\.be$/.test(url.hostname));
+  const data = await ytdlp.info(url.href, isPlaylist ? ["--flat-playlist", "--playlist-end", String(MAX_PLAYLIST)] : ["--no-playlist"]);
+  if (!data.entries) return { songs: [toSong(data, requestedBy)] };
+  const songs = data.entries.filter(isPlayable).map((entry) => toSong(entry, requestedBy));
+  return { songs, playlist: { name: data.title ?? "Playlist", thumbnail: data.thumbnails?.at(-1)?.url ?? songs[0]?.thumbnail } };
+}
+
+const parseUrl = (text) => {
+  try {
+    const url = new URL(text.trim().replace(/^<|>$/g, ""));
+    return /^https?:$/.test(url.protocol) ? url : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * @returns {Promise<{ songs: object[], playlist?: { name: string, thumbnail?: string } } | null>}
+ *   null when the text is not a link and has to be searched
+ */
+async function resolve(text, requestedBy) {
+  const url = parseUrl(text);
+  if (!url) return null;
+  let result;
+  if (url.hostname === "open.spotify.com") result = await fromSpotify(url, requestedBy);
+  // Other sites are refused, so that members cannot make the bot open private addresses of its network.
+  else if (YOUTUBE_HOSTS.test(url.hostname) || SOUNDCLOUD_HOSTS.test(url.hostname)) result = await fromLink(url, requestedBy);
+  else throw new UserError("I can only play YouTube, Spotify and SoundCloud links.");
+  if (!result.songs.length) throw new UserError("There are no playable songs in that link.");
+  return result;
+}
+
+/** Searches YouTube, or SoundCloud when YouTube refuses to answer. */
+async function search(text, limit = 10, requestedBy = null) {
+  const run = async (provider) => {
+    const data = await ytdlp.info(`${provider}${limit}:${text}`, ["--flat-playlist"]);
+    return (data.entries ?? []).filter(isPlayable).map((entry) => toSong(entry, requestedBy));
+  };
+  try {
+    const songs = await run("ytsearch");
+    if (songs.length) return songs;
+  } catch (error) {
+    console.error("[music] YouTube search failed:", error.message);
+  }
+  return run("scsearch");
+}
+
+module.exports = { resolve, search, cleanName, parseUrl, UserError };

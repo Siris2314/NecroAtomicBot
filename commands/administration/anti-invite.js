@@ -1,46 +1,22 @@
-const {Client, Message, MessageEmbed} = require('discord.js');
-const schema = require('../../schemas/anti-invite')
-
+const Schema = require("../../schemas/anti-invite");
 
 module.exports = {
-    name:'anti-invite',
-    description: 'Sets Anti Invite System for Server',
-    usage:'<prefix> anti-invite enable/disable serverid',
-
-    async execute(message, args,client){
-
-        if(!message.member.permissions.has('ADMINISTRATOR')) return message.channel.send({content:'Perms Denied'})
-        if(!message.guild.me.permissions.has('MANAGE_GUILD') || message.guild.me.permissions.has('MANAGE_MESSAGES')) {
-            return message.channel.send({content:'I must have ADMIN command to run this command'})
-        }
-        const check = args[0]
-        const id = args[1]
-
-        if(check === 'enable') {
-
-
-        schema.findOne({Server: id}, async(err, data) =>{
-            if(data) return message.channel.send({content:'Server already has anti-invite on'})
-
-            new schema({
-                Server: id
-            }).save()
-            message.channel.send({content:`Anti-Invite has been turned on in ${message.guild.name}`})
-        })
-
-        }
-        else if(check === 'disable') {
-
-        schema.findOne({Server: id}, async(err, data) =>{
-            if(!data) return message.channel.send({content:'Server does not have anti-invite on'})
-
-            data.delete()
-            message.channel.send({content:`Anti-Invite has been turned off in ${message.guild.name}`})
-        })
-        }
-        else{
-            return message.channel.send({content:'Invalid Option, Please use enable or disable'})
-        }
-        
+  name: "anti-invite",
+  description: "Sets Anti Invite System for Server",
+  usage: "<prefix> anti-invite enable/disable",
+  permission: "Administrator",
+  async execute(message, args, client) {
+    const key = { Server: message.guild.id };
+    const option = args[0]?.toLowerCase();
+    if (option === "enable") {
+      if (await Schema.exists(key)) return message.channel.send("Server already has anti-invite on");
+      await Schema.create(key);
+      return message.channel.send(`Anti-Invite has been turned on in ${message.guild.name}`);
     }
-}
+    if (option === "disable") {
+      const { deletedCount } = await Schema.deleteMany(key);
+      return message.channel.send(deletedCount ? `Anti-Invite has been turned off in ${message.guild.name}` : "Server does not have anti-invite on");
+    }
+    return message.channel.send("Invalid Option, Please use enable or disable");
+  },
+};

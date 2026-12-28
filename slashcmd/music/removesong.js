@@ -1,48 +1,24 @@
-const {CommandInteraction, Client, MessageEmbed} = require('discord.js')
+const { ApplicationCommandOptionType } = require("discord.js");
+const { requireQueue } = require("../../classes/music/helpers");
 
 module.exports = {
-
-    name:'removesong',
-    description:'Remove Song Depending on Queue Index(Number)',
-    options:[
-        {
-            name:'number',
-            description:'Song number to be removed',
-            type:'NUMBER',
-            required:true
-        }
-    ],
-
-    run:async(client, interaction) => {
-
-        const index = interaction.options.getNumber('number') -  1;
-
-        let queue = client.player.getQueue(interaction.guild.id);
-
-        if(index >= queue.songs.length){
-            return interaction.followUp({content:`Index ${index} is out of range`, ephemeral: true})
-        }
-        else if(index < 0){
-            return interaction.followUp({content:`Index ${index} is out of range`, ephemeral: true})
-
-
-
-        }
-
-
-        const song = queue.songs[index].name
-
-
-        queue = queue.songs.splice(index, 1);
-
-        return interaction.followUp({content:`Removed Song ${song} from queue`, ephemeral: true})
-
-
-        
-
-
-
-
-    }
-
-}
+  name: "removesong",
+  description: "Remove Song Depending on Queue Index(Number)",
+  options: [
+    {
+      name: "number",
+      description: "Song number to be removed",
+      type: ApplicationCommandOptionType.Integer,
+      required: true,
+      minValue: 1,
+    },
+  ],
+  run: async (client, interaction) => {
+    const queue = await requireQueue(client, interaction);
+    if (!queue) return;
+    const number = interaction.options.getInteger("number");
+    if (number > queue.songs.length) return interaction.followUp(`Index ${number} is out of range`);
+    const song = queue.remove(number - 1);
+    await interaction.followUp(`Removed Song ${song.name} from queue`);
+  },
+};

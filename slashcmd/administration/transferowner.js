@@ -1,5 +1,4 @@
-const { CommandInteraction, Client, MessageEmbed} = require('discord.js')
-
+const { ApplicationCommandOptionType } = require("discord.js");
 
 module.exports = {
     name:'transferowner',
@@ -9,28 +8,20 @@ module.exports = {
         {
             name:'user',
             description:'User to transfer ownership to',
-            type:'USER',
+            type:ApplicationCommandOptionType.User,
             required:true
         }
 
     ],
-
-    run: async(client, interaction) => {
-
-        if(interaction.user.id != interaction.guild.ownerID){
-            return interaction.followUp({content:'You must be the owner of the guild to use this command'})
-        }
-
-        const user = interaction.options.getMember('user');
-
-        interaction.guild.setOwner(user)
-            .then(guild => guild.fetchOwner())
-            .then(owner => interaction.followUp({content:`${user} is now the owner of the guild.`}))
-            .catch(err => interaction.followUp({content:`Error: ${err}`}))
-
-    }
-
-
-
-
-}
+  run: async (client, interaction) => {
+    const { guild } = interaction;
+    if (interaction.user.id !== guild.ownerId) return interaction.followUp("You must be the owner of the guild to use this command");
+    const member = interaction.options.getMember("user");
+    if (!member || member.user.bot) return interaction.followUp("Please choose a member of this server");
+    // Discord only accepts this from the owner's own account, never from a bot.
+    return interaction.followUp(
+      `Discord does not let bots hand over a server. To make ${member} the owner, open **Server Settings > Members**, ` +
+        `press the three dots next to ${member.user.username}, and choose **Transfer Ownership**.`
+    );
+  },
+};

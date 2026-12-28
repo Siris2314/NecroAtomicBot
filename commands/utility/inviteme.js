@@ -1,20 +1,21 @@
-const Discord = require('discord.js')
+const { EmbedBuilder, OAuth2Scopes, PermissionFlagsBits } = require("discord.js");
 
 module.exports = {
-
-  name:'inviteme',
-  description:'Creates an invite to invite NecroAtomicBot to other servers',
-
-  async execute(message,args,client){
-
-    const embed = new Discord.MessageEmbed()
-      .setTitle('Invite Me')
-      .setDescription(`**[Click this to invite me](https://dsc.gg/necroatomic)**`)
-      .setFooter(message.author.tag, message.author.displayAvatarURL({dynamic:true}))
-      .setImage(client.user.displayAvatarURL({dynamic:true}))
-      .setColor("#2F3136")
-      
-
-    return message.channel.send({embeds:[embed]});
-  }
-}
+  name: "inviteme",
+  description: "Creates an invite to invite NecroAtomicBot to other servers",
+  async execute(message, args, client) {
+    const url = client.generateInvite({
+      scopes: [OAuth2Scopes.Bot, OAuth2Scopes.ApplicationsCommands], permissions: [PermissionFlagsBits.Administrator],
+    });
+    await message.channel.send({
+      embeds: [
+        new EmbedBuilder()
+          .setTitle("Invite Me")
+          .setDescription(`**[Click this to invite me](${url})**`)
+          .setFooter({ text: message.author.tag, iconURL: message.author.displayAvatarURL() })
+          .setImage(client.user.displayAvatarURL({ size: 512 }))
+          .setColor("#2F3136"),
+      ],
+    });
+  },
+};

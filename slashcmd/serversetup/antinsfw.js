@@ -1,99 +1,29 @@
-const Schema = require('../../schemas/nsfw')
-const {CommandInteraction, Client, MessageEmbed} = require('discord.js');
+const { EmbedBuilder } = require("discord.js");
+const Schema = require("../../schemas/nsfw");
+const { toggle } = require("../../classes/options");
 
 module.exports = {
-    name:'antinsfw',
-    description: 'Set the antispam filter to NSFW',
-    permission:'ADMINISTRATOR',
-    options: [
-        {
-          name: "choice",
-          description: "Enable/Disable Anti-NSFW System",
-          type: "STRING",
-          required: true,
-          choices: [
-            {
-              name: "enable",
-              value: "enable",
-            },
-            {
-              name: "disable",
-              value: "disable",
-            },
-          ],
-        },
-    ],
+  name: "antinsfw",
+  description: "Removes pictures that look NSFW",
+  permission: "Administrator",
+  options: [toggle("Enable/Disable Anti-NSFW System")],
+  run: async (client, interaction) => {
+    const key = { Server: interaction.guildId };
+    const enable = interaction.options.getString("choice") === "enable";
+    const word = enable ? "Enabled" : "Disabled";
+    const wasEnabled = Boolean(await Schema.exists(key));
+    const embed = new EmbedBuilder()
+      .setColor(client.color.invis)
+      .setFooter({ text: interaction.guild.name, iconURL: interaction.guild.iconURL() ?? undefined })
+      .setTimestamp();
 
-    run:async(client, interaction) => {
-
-        let args = interaction.options.data;
-        let choice = args[0]?.value;
-
-
-        if(choice == "enable"){
-
-           await Schema.findOne({Server:interaction.guild.id}, async (err, data) => {
-                if(data){
-
-                    const embed = new MessageEmbed()
-                        .setTitle("NSFW Filter System is Already Enabled :x:")
-                        .setColor("client.color.invis")
-                        .setFooter(interaction.guild.name, interaction.guild.iconURL())
-                        .setTimestamp()
-                        
-                    interaction.followUp({embeds:[embed]});
-                }
-                
-                else{
-                    new Schema({
-                        Server:interaction.guild.id,
-                    }).save()
-
-                    const embed = new MessageEmbed()
-                        .setTitle("NSFW Filter System has been Enabled :white_check_mark:")
-                        .setDescription(`Enabled by ${interaction.user.username}`)
-                        .setColor("client.color.invis")
-                        .setFooter(interaction.guild.name, interaction.guild.iconURL())
-                        .setTimestamp()
-                    
-                    interaction.followUp({embeds:[embed]});
-
-
-                }
-                
-            })
-
-        }
-        else if(choice == "disable"){
-
-            await Schema.findOne({Server:interaction.guild.id}, async (err, data) => {
-
-                    if(!data){
-                            
-                            const embed = new MessageEmbed()
-                            .setTitle("NSFW Filter System is Already Disabled :x:")
-                            .setColor("client.color.invis")
-                            .setFooter(interaction.guild.name, interaction.guild.iconURL())
-                            .setTimestamp()
-
-                            interaction.followUp({embeds:[embed]});
-                    }
-                    else{
-                        data.delete();
-
-                        const embed = new MessageEmbed()
-                        .setTitle("NSFW Filter System has been Disabled :white_check_mark:")
-                        .setDescription(`Disabled by ${interaction.user.username}`)
-                        .setColor("client.color.invis")
-                        .setFooter(interaction.guild.name, interaction.guild.iconURL())
-                        .setTimestamp()
-
-                        interaction.followUp({embeds:[embed]});
-                    }
-
-            })
-            
-
-        }
+    if (wasEnabled === enable) {
+      embed.setTitle(`NSFW Filter System is Already ${word} :x:`);
+    } else {
+      if (enable) await Schema.create(key);
+      else await Schema.deleteMany(key);
+      embed.setTitle(`NSFW Filter System has been ${word} :white_check_mark:`).setDescription(`${word} by ${interaction.user.username}`);
     }
-}
+    await interaction.followUp({ embeds: [embed] });
+  },
+};

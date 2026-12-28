@@ -1,82 +1,29 @@
-const { CommandInteraction, Client, MessageEmbed } = require("discord.js");
+const { ApplicationCommandOptionType } = require("discord.js");
 const Schema = require("../../schemas/antiscam");
+const { toggle } = require("../../classes/options");
+
 module.exports = {
   name: "antiscam",
   description: "Enables Anti-Scam System, Prevents Usage of Scam Links",
-  permission: "ADMINISTRATOR",
+  permission: "Administrator",
   options: [
-    {
-      name: "choice",
-      description: "Enable/Disable Scam System",
-      type: "STRING",
-      required: true,
-      choices: [
-        {
-          name: "enable",
-          value: "enable",
-        },
-        {
-          name: "disable",
-          value: "disable",
-        },
-      ],
-    },
+    toggle("Enable/Disable Scam System"),
     {
       name: "punishment",
       description: "Punishment for sending Scam links",
-      type: "STRING",
+      type: ApplicationCommandOptionType.String,
       required: false,
-      choices: [
-        {
-          name: "warn",
-          value: "warn",
-        },
-        {
-          name: "mute",
-          value: "mute",
-        },
-        {
-          name: "kick",
-          value: "kick",
-        },
-        {
-          name: "ban",
-          value: "ban",
-        },
-      ],
+      choices: ["warn", "mute", "kick", "ban"].map((name) => ({ name, value: name })),
     },
   ],
-
-  /**
-   *
-   * @param {Client} client
-   * @param {Interaction} interaction
-   */
-
   run: async (client, interaction) => {
-    let args = interaction.options.data;
-    let choice = args[0]?.value;
-    let punishment = args[1]?.value;
-
-    if (choice.toLowerCase() === "enable") {
-      Schema.findOne({ Guild: interaction.guild.id }, async (err, data) => {
-        if (data) {
-          data.delete();
-        } else {
-          new Schema({
-            Guild: interaction.guild.id,
-            Punishment: punishment,
-          }).save();
-          interaction.followUp({ content: "✅ Anti-Scam System Enabled" });
-        }
-      });
-    } else if (choice.toLowerCase() === "disable") {
-      if (!data)
-        return interaction.followUp({
-          content: "Anti-Scam System Was Never Enabled",
-        });
-      data.delete();
-      interaction.followUp({ content: "❌ Anti-Scam System Disabled" });
+    const key = { Guild: interaction.guildId };
+    if (interaction.options.getString("choice") === "enable") {
+      const Punishment = interaction.options.getString("punishment") ?? "warn";
+      await Schema.updateOne(key, { $set: { Punishment } }, { upsert: true });
+      return interaction.followUp(`✅ Anti-Scam System Enabled (punishment: ${Punishment})`);
     }
+    const { deletedCount } = await Schema.deleteMany(key);
+    return interaction.followUp(deletedCount ? "❌ Anti-Scam System Disabled" : "Anti-Scam System Was Never Enabled");
   },
 };

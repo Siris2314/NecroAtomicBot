@@ -1,44 +1,34 @@
-const {CommandInteraction, Client} = require('discord.js')
-const Schema = require('../../schemas/count')
+const { ApplicationCommandOptionType } = require("discord.js");
+const Schema = require("../../schemas/count");
+
 module.exports = {
     name:'setcount',
     description:'Sets the next Count Number',
     category: "administration",
-    permissions: ['ADMINISTRATOR'],
+    permissions: ["Administrator"],
 options: [
     {
 name: "channel",
 description: "Select A Channel for Counting",
-type: "CHANNEL",
+type: ApplicationCommandOptionType.Channel,
 required: true
     },
     {
         name: "number",
         description: "Set a number for the count",
-        type: "INTEGER",
+        type: ApplicationCommandOptionType.Integer,
+        minValue: 1,
         required: true
     }
 ],
-     /**
-     * 
-     * @param {Client} client 
-     * @param {CommandInteraction} interaction 
-     */
-   run:async  (client, interaction)  =>{
+  run: async (client, interaction) => {
     const channel = interaction.options.getChannel("channel");
-    const number = interaction.options.getInteger("number")
-
-if(isNaN(number)) return interaction.reply({content:"Set a positive Number"})
-    Schema.findOne({Guild:interaction.guild.id}, async(err, data) => {
-        if( channel != data.Channel) {
-             interaction.reply({content: `Theres no Counting System Set in  <#${channel.id}>`, ephemeral:true})
-        }  
-        if(data) {    data.Count = number - 1;
-        await data.save();
-            interaction.reply({content:`Next Number Set to ${number}`})
-        }
-
-    })
-
-   }
-}
+    const data = await Schema.findOne({ Guild: interaction.guildId });
+    if (data?.Channel !== channel.id) return interaction.followUp(`Theres no Counting System Set in  ${channel}`);
+    const number = interaction.options.getInteger("number");
+    data.Count = number - 1;
+    data.UserID = null;
+    await data.save();
+    await interaction.followUp(`Next Number Set to ${number}`);
+  },
+};

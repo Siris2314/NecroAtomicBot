@@ -1,60 +1,23 @@
-const Schema = require('../../schemas/warn')
-const {Client, Message, MessageEmbed} = require('discord.js')
+const { EmbedBuilder } = require("discord.js");
+const Warnings = require("../../schemas/warn");
+const { problem, notify } = require("../../classes/moderation");
+const { findMember } = require("../../classes/target");
 
 module.exports = {
-    name:'warn', 
-    description:'warns users',
-    async execute(message, args, client){
-
-     try{
-        if(!message.member.permissions.has('ADMINSTRATOR')) return message.channel.send({content:'Perms denied'})
-
-        const user = message.mentions.members.first() || message.guild.members.cache.get(args[0])
-        const reason = args.slice(1).join(' ');
-        if(!user) return message.channel.send({content:'Member not found'})
-
-        Schema.findOne({guildid: message.guild.id, user: user.user.id}, async(err, data) => {
-            if(err) return message.channel.send({content:'Something went wrong'});
-
-            if(!data){
-                data = new Schema({
-                    guildid: message.guild.id,
-                    user: user.user.id,
-                    content: [
-                        {
-                            moderator: message.author.id,
-                            reason: reason
-
-                        }
-                    ]
-                })
-            } else{
-                const obj = {
-                    moderator: message.author.id,
-                    reason: reason
-                }
-                data.content.push(obj)
-            }
-            data.save();
-        });
-        user.send({embeds: [new MessageEmbed()
-            .setDescription(`You have been warned for ${reason}`)
-            .setColor('RANDOM')
-        
-        
-        ]})
-
-
-        message.channel.send({embeds: [new MessageEmbed()
-            .setDescription(`Warned ${user} for ${reason}`).setColor('RANDOM')
-        
-         ]})
-        }catch(err){
-            console.log(err)
-            message.channel.send("I do not have perms to use this command")
-        }
-
-
-
-    }
-}
+  name: "warn",
+  description: "warns users",
+  permission: "ManageMessages",
+  async execute(message, args, client) {
+    const member = await findMember(message, args[0]);
+    const error = problem(message.member, member, "warn");
+    if (error) return message.channel.send(error);
+    const reason = args.slice(1).join(" ") || "No reason";
+    await Warnings.create({
+      userId: member.id, guildId: message.guild.id, moderatorId: message.author.id, reason, timestamp: Date.now(),
+    });
+    await notify(member, `You have been warned in ${message.guild.name} for ${reason}`);
+    await message.channel.send({
+      embeds: [new EmbedBuilder().setDescription(`Warned ${member.user.tag} for ${reason}`).setColor("Random")],
+    });
+  },
+};

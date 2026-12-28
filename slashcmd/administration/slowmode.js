@@ -1,51 +1,32 @@
-const {CommandInteraction, Client, MessageEmbed} = require('discord.js')
-const ms = require('ms')
+const { ApplicationCommandOptionType } = require("discord.js");
+const ms = require("ms");
+
+const MAX_SLOWMODE = 6 * 60 * 60_000;
 
 module.exports = {
 
     name:'slowmode',
     description: 'Enables slowmode in a channel',
-    permission: 'MANAGE_CHANNELS',
+    permission: "ManageChannels",
     options:[
 
         {
         name:'time',
         description:'Time for slowmode(Set it to 0, to have no slowmode)',
-        type:'STRING',
+        type:ApplicationCommandOptionType.String,
         required:true
         }
     ],
-
-     /**
-   *
-   * @param {Client} client
-   * @param {Interaction} interaction
-   */
-
-     run:async(client, interaction) => {
-
-        const time = interaction.options.getString('time')
-
-        if(time === '0'){
-          interaction.channel.setRateLimitPerUser(0)
-          return interaction.followUp({content: 'Slowmode has been turned off'});
-        }
-
-        const milliseconds = ms(time)
-
-        if(isNaN(milliseconds)) return interaction.followUp({content:'Not a valid time'}) 
-
-        if(milliseconds < 1000) return interaction.followUp({content:'Min slowmode time is 1 second'})
-
-        interaction.channel.setRateLimitPerUser(milliseconds / 1000)
-
-        interaction.followUp({content:`The slowmode for this channel has been set to ${ms(milliseconds, {
-          long: true,
-        })}`})
-
-        
-
-
-     }
-
-}
+  run: async (client, interaction) => {
+    const milliseconds = ms(interaction.options.getString("time").trim());
+    if (milliseconds === undefined || Number.isNaN(milliseconds)) return interaction.followUp("Not a valid time, try 10s or 5m");
+    if (milliseconds === 0) {
+      await interaction.channel.setRateLimitPerUser(0);
+      return interaction.followUp("Slowmode has been turned off");
+    }
+    if (milliseconds < 1000) return interaction.followUp("Min slowmode time is 1 second");
+    if (milliseconds > MAX_SLOWMODE) return interaction.followUp("Max slowmode time is 6 hours");
+    await interaction.channel.setRateLimitPerUser(Math.round(milliseconds / 1000));
+    return interaction.followUp(`The slowmode for this channel has been set to ${ms(milliseconds, { long: true })}`);
+  },
+};

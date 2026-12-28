@@ -1,84 +1,88 @@
-const {CommandInteraction, MessageActionRow, MessageButton, MessageEmbed} = require('discord.js')
-const db = require('../../schemas/mute')
+const { ActionRowBuilder, ButtonBuilder, EmbedBuilder, ApplicationCommandOptionType, MessageFlags, ButtonStyle } = require("discord.js");
+const { problem } = require("../../classes/moderation");
+const { mute, unmute } = require("../../classes/mutes");
+
+const ACTIONS = {
+  kick: {
+    label: "Kick", emoji: "👢", permission: "KickMembers",
+    run: async (member, reason) => {
+      await member.kick(reason);
+      return `Successfully kicked ${member} for \`${reason}\``;
+    },
+  },
+  ban: {
+    label: "Ban", emoji: "🔨", permission: "BanMembers",
+    run: async (member, reason) => {
+      await member.ban({ reason });
+      return `Successfully banned ${member} for \`${reason}\``;
+    },
+  },
+  mute: {
+    label: "Mute", emoji: "🔇", permission: "ManageRoles",
+    run: async (member) => ((await mute(member)) ? `Successfully muted ${member}.` : `:x: ${member} already has the mute role.`),
+  },
+  unmute: {
+    label: "Unmute", emoji: "🔊", permission: "ManageRoles",
+    run: async (member, reason, guild) =>
+      (await unmute(guild, member.id)) ? `Successfully unmuted ${member}.` : `:x: ${member} does not have the mute role.`,
+  },
+};
+
 module.exports = {
 
     name: 'moderate',
     description: 'Moderates a user',
+    permission: 'KickMembers',
     options: [
         {
             name: 'user',
             description: 'The user to moderate',
-            type: 'USER',
+            type: ApplicationCommandOptionType.User,
             required: true
         },
         {
             name: 'reason',
             description: 'The reason for moderation',
-            type: 'STRING',
+            type: ApplicationCommandOptionType.String,
             required: false
         }
     ],
-    run:async (client, interaction) => {
-    const member = interaction.options.getMember('user')
-    const reason = interaction.options.getString('reason') || 'No reason specified.'
+  run: async (client, interaction) => {
+    const { guild, options } = interaction;
+    const member = options.getMember("user");
+    const reason = options.getString("reason") || "No reason specified.";
+    const error = problem(interaction.member, member, "moderate");
+    if (error) return interaction.followUp(error);
 
-    if (member.roles.highest.position >= interaction.guild.me.roles.highest.position) return interaction.reply({content: 'I cannot moderate this user as their highest role is higher than mine or I have the same highest role as them.', ephemeral: true})
-    if (member.id === interaction.guild.ownerId) return interaction.reply({content: 'I cannot moderate the owner of the server.', ephemeral: true})
-    if (member.id === interaction.user.id) return interaction.reply({content: 'You cannot moderate yourself.', ephemeral: true})
-    if (member.id === interaction.guild.me.id) return interaction.reply({content: 'I cannot moderate myself.', ephemeral: true})
-    if (client.owners.includes(member.id)) return interaction.reply({content: 'I cannot moderate the owner of the bot.', ephemeral: true})
-
-    let embed = new MessageEmbed().setColor(client.color.invis).setDescription('Please choose an action.')
-    const components = (state) => [
-        new MessageActionRow().addComponents(
-            new MessageButton().setCustomId('kick').setLabel('Kick').setStyle('DANGER').setEmoji('<:greykick:907427405126320198>').setDisabled(state),
-            new MessageButton().setCustomId('ban').setLabel('Ban').setStyle('DANGER').setEmoji('<:greyban:907431350620012595>').setDisabled(state),
-            new MessageButton().setCustomId('mute').setLabel('Mute').setStyle('DANGER').setDisabled(state).setEmoji('<:greyrole:907263973789937664>'),
-            new MessageButton().setCustomId('unmute').setLabel('Unmute').setStyle('DANGER').setDisabled(state).setEmoji('<:greyrole:907263973789937664>')
+    const buttons = (disabled) =>
+      new ActionRowBuilder().addComponents(
+        Object.entries(ACTIONS).map(([id, { label, emoji }]) =>
+          new ButtonBuilder().setCustomId(id).setLabel(label).setEmoji(emoji).setStyle(ButtonStyle.Danger).setDisabled(disabled)
         )
-    ]
-    interaction.reply({embeds: [embed], components: components(false)})
+      );
+    const embed = (text) => new EmbedBuilder().setColor(client.color.invis).setDescription(text);
+    const message = await interaction.followUp({ embeds: [embed("Please choose an action.")], components: [buttons(false)] });
 
-    const filter = (i) => i.user.id === interaction.user.id
-    const collector = interaction.channel.createMessageComponentCollector({filter, componentType: 'BUTTON', time: 30000})
-
-    collector.on('collect', async (i) => {
-        if (i.customId === 'kick') {
-            if (!interaction.member.permissions.has('KICK_MEMBERS')) return i.reply({embeds: [new MessageEmbed().setDescription(`:x: You need the \`KICK_MEMBERS\` permission to use this command.`).setColor('RED')], ephemeral: true})
-            await member.kick(reason)
-            const embed1 = new MessageEmbed().setColor(client.color.red).setDescription(`Successfully kicked ${member.toString()} for \`${reason}\``)
-            i.update({embeds: [embed1]})
-        } else if (i.customId === 'ban') {
-            if (!interaction.member.permissions.has('BAN_MEMBERS')) return i.reply({embeds: [new MessageEmbed().setDescription(`:x: You need the \`BAN_MEMBERS\` permission to use this command.`).setColor('RED')], ephemeral: true})
-            await member.ban(reason)
-            const embed2 = new MessageEmbed().setColor(client.color.red).setDescription(`Successfully banned ${member.toString()} for \`${reason}\``)
-            i.update({embeds: [embed2]})
-        } else if (i.customId === 'mute') {
-            if (!interaction.member.permissions.has('MANAGE_ROLES')) return i.reply({embeds: [new MessageEmbed().setDescription(`:x: You need the \`MANAGE_ROLES\` permission to use this command.`).setColor('RED')], ephemeral: true})
-            const data = await db.findOne({Guild: interaction.guild.id})
-            if (!data) return i.reply({content: `There is no mute role set for this server. Run \`/set-muterole\`to set a role.`, ephemeral: true})
-            const role = interaction.guild.roles.cache.get(data.Role)
-            if (!role) return
-            const hasRole = member.roles.cache.has(role.id)
-            if (hasRole) return i.reply({embeds: [new MessageEmbed().setDescription(`:x: ${member.toString()} already has the mute role.`).setColor('RED')], ephemeral: true})
-            await member.roles.add(role)
-            const embed3 = new MessageEmbed().setColor(client.color.red).setDescription(`Successfully muted ${member.toString()}.`)
-            i.update({embeds: [embed3]})
-        } else if (i.customId === 'unmute') {
-            if (!interaction.member.permissions.has('MANAGE_ROLES')) return i.reply({embeds: [new MessageEmbed().setDescription(`:x: You need the \`MANAGE_ROLES\` permission to use this command.`).setColor('RED')], ephemeral: true})
-            const data = await db.findOne({Guild: interaction.guild.id})
-            if (!data) return i.reply({content: `There is no mute role set for this server. Run \`/set-muterole\`to set a role.`, ephemeral: true})
-            const role = interaction.guild.roles.cache.get(data.Role)
-            if (!role) return
-            const hasRole = member.roles.cache.has(role.id)
-            if (!hasRole) return i.reply({embeds: [new MessageEmbed().setDescription(`:x: ${member.toString()} does not have the mute role.`).setColor('RED')], ephemeral: true})
-            await member.roles.remove(role)
-            const embed4 = new MessageEmbed().setColor(client.color.red).setDescription(`Successfully unmuted ${member.toString()}.`)
-            i.update({embeds: [embed4]})
+    const collector = message.createMessageComponentCollector({ time: 30_000 });
+    collector.on("collect", async (i) => {
+      try {
+        if (i.user.id !== interaction.user.id) {
+          await i.reply({ content: "Only the person who ran the command can use the buttons.", flags: MessageFlags.Ephemeral });
+          return;
         }
-    })
-    collector.on('end', () => {
-        return interaction.editReply({components: components(true)})
-    })
-    }
-}
+        const action = ACTIONS[i.customId];
+        if (!i.memberPermissions.has(action.permission)) {
+          await i.reply({ content: `:x: You need the \`${action.permission}\` permission for this.`, flags: MessageFlags.Ephemeral });
+          return;
+        }
+        await i.deferUpdate();
+        const result = await action.run(member, reason, guild);
+        await message.edit({ embeds: [embed(result)] });
+      } catch (failure) {
+        console.error("Moderate:", failure.message);
+        await i.followUp({ content: `That did not work: ${failure.message}`, flags: MessageFlags.Ephemeral }).catch(() => {});
+      }
+    });
+    collector.on("end", () => message.edit({ components: [buttons(true)] }).catch(() => {}));
+  },
+};

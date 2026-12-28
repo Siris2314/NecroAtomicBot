@@ -1,44 +1,26 @@
-const { Client, Message, MessageEmbed } = require("discord.js");
+const { EmbedBuilder } = require("discord.js");
+const { PERMISSIONS, permissionName } = require("../../classes/info");
+const { findMember } = require("../../classes/target");
+
 module.exports = {
   name: "perms",
   description: "View your server and channel perms!",
-  async execute(message,args ,client){
-
-    const mem = message.mentions.members.first() || message.author
-    member = await message.guild.members
-        .fetch(mem.id)
-        .catch(err => console.log(err));
-      if (!member) {
-        return message.channel.send(`\\❌ User not found.`);
-      }
-      const sp = member.permissions.serialize();
-      const channelperm = message.channel.permissionsFor(member).serialize();
-      return message.channel.send({embeds:[
-        new MessageEmbed()
-          .setColor(member.displayColor || "GREY")
+  usage: "[@user]",
+  async execute(message, args) {
+    const member = args[0] ? await findMember(message, args[0]) : message.member;
+    if (!member) return message.channel.send("❌ User not found.");
+    const inChannel = message.channel.permissionsFor(member);
+    const mark = (has) => (has ? "✅" : "❌");
+    const rows = PERMISSIONS.map((key) => ` ${mark(member.permissions.has(key))} | ${mark(inChannel.has(key))} | ${permissionName(key)}`);
+    return message.channel.send({
+      embeds: [
+        new EmbedBuilder()
+          .setColor(member.displayColor || "Grey")
           .setTitle(`${member.displayName}'s Permissions`)
           .setDescription(
-            [
-              "\\♨️ - This Server",
-              "\\#️⃣ - The Current Channel",
-              "```properties",
-              " ♨️ |  #️⃣ |  Permission",
-              "========================================",
-              `${Object.keys(sp)
-                .map((perm) =>
-                  [
-                    sp[perm] ? " ✅ |" : " ❌ |",
-                    channelperm[perm] ? " ✅ |" : " ❌|",
-                    perm
-                      .split("_")
-                      .map((x) => x[0] + x.slice(1).toLowerCase())
-                      .join(" "),
-                  ].join(" ")
-                )
-                .join("\n")}`,
-              "```",
-            ].join("\n")
-          )
-           ]});
+            ["♨️ - This Server", "#️⃣ - The Current Channel", "```properties", " ♨️ | #️⃣ | Permission", "=".repeat(40), ...rows, "```"].join("\n")
+          ),
+      ],
+    });
   },
 };

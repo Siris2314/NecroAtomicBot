@@ -1,171 +1,29 @@
-const { Client, CommandInteraction, MessageEmbed, MessageAttachment} = require('discord.js')
-const fetch = require('node-fetch')
-const {HfInference} = require('@huggingface/inference')
-const hf_token = process.env.hf
-const inference = new HfInference(hf_token) 
-const fs = require("fs");
+const { ApplicationCommandOptionType } = require("discord.js");
+const ai = require("../../classes/ai");
 
+const AVOID = [
+  "worst quality", "normal quality", "low quality", "low res", "text", "watermark", "logo", "banner", "extra digits", "cropped", "jpeg artifacts",
+  "signature", "username", "error", "sketch", "duplicate", "ugly", "monochrome", "horror", "geometry", "mutation", "disgusting", "bad anatomy",
+];
 
 module.exports = {
-    name:'diffusion',
-    description: 'Diffusion Based Art',
-    options: [
-        {
-            name:'query',
-            description:'Image Query',
-            type:'STRING',
-            required:true
-        },
-        {
-            name:'style',
-            description:'Negative Prompt for Model',
-            type:'STRING',
-            required:false,
-            choices:[
-                {
-                    name: "worst quality",
-                    value: "worst quality"
-                },
-                {
-                    name: "normal quality",
-                    value: "normal quality"
-                },
-                {
-                    name: "low quality",
-                    value: "low quality"
-                },
-                {
-                    name: "low res",
-                    value: "low res"
-                },
-                {
-                    name: "text",
-                    value: "text"
-                },
-                {
-                    name: "watermark",
-                    value: "watermark"
-                },
-                {
-                    name: "logo",
-                    value: "logo"
-                },
-                {
-                    name: "banner",
-                    value: "banner"
-                },
-                {
-                    name: "extra digits",
-                    value: "extra digits"
-                },
-                {
-                    name: "cropped",
-                    value: "cropped"
-                },
-                {
-                    name: "jpeg artifacts",
-                    value: "jpeg artifacts"
-                },
-                {
-                    name: "signature",
-                    value: "signature"
-                },
-                {
-                    name: "username",
-                    value: "username"
-                },
-                {
-                    name: "error",
-                    value: "error"
-                },
-                {
-                    name: "sketch",
-                    value: "sketch"
-                },
-                {
-                    name: "duplicate",
-                    value: "duplicate"
-                },
-                {
-                    name: "ugly",
-                    value: "ugly"
-                },
-                {
-                    name: "monochrome",
-                    value: "monochrome"
-                },
-                {
-                    name: "horror",
-                    value: "horror"
-                },
-                {
-                    name: "geometry",
-                    value: "geometry"
-                },
-                {
-                    name: "mutation",
-                    value: "mutation"
-                },
-                {
-                    name: "disgusting",
-                    value: "disgusting"
-                },
-                {
-                    name: "bad anatomy",
-                    value: "bad anatomy"
-                },
-            ]
-            
-            
-        }
-
-    ],
-
-    run: async (client, interaction) => {
-
-        const description = interaction.options.getString('query')
-
-        const negative_prompt = interaction.options.getString('style') || 'blurry'
-
-        
-
-        const arr = 
-
-        await inference.textToImage({
-            inputs: description,
-            model: 'stabilityai/stable-diffusion-2-1',
-            parameters: {
-              negative_prompt: negative_prompt,
-            }
-          }).then(async result => {
-            console.log(result)
-            
-            const arrayBuffer = await result.arrayBuffer(); // Awaiting the resolution of the Promise
-            const buffer = Buffer.from(arrayBuffer);
-    
-            const filePath = './image.png'
-    
-            fs.writeFile(filePath, buffer, (err) => {
-    
-              if(err){
-                console.log(err)
-                return;
-              }
-              const attachment = new MessageAttachment(filePath);
-              interaction.editReply({ files: [attachment] })
-                  .then(() => {
-                      // Optionally delete the file after sending
-                      fs.unlink(filePath, (err) => {
-                          if (err) console.error('Error deleting the file:', err);
-                      });
-                  })
-                  .catch(console.error);
-            })
-    
-          }).catch(err => {
-            console.log(err)
-            interaction.channel.send({content:'Model time out'})
-          })
-
+  name: "diffusion",
+  description: "Diffusion Based Art",
+  options: [
+    { name: "query", description: "Image Query", type: ApplicationCommandOptionType.String, max_length: 800, required: true },
+    {
+      name: "style", description: "Negative Prompt for Model", type: ApplicationCommandOptionType.String, required: false,
+      choices: AVOID.map((name) => ({ name, value: name })),
+    },
+  ],
+  run: async (client, interaction) => {
+    if (!ai.enabled()) return interaction.followUp(ai.MISSING_KEY);
+    try {
+      const image = await ai.draw(interaction.options.getString("query"), { avoid: interaction.options.getString("style") ?? "blurry" });
+      return await interaction.followUp({ files: [{ attachment: image, name: "diffusion.png" }] });
+    } catch (error) {
+      console.error("diffusion:", error.message);
+      return interaction.followUp("The picture could not be made. The free monthly allowance may be used up.");
     }
-}
+  },
+};

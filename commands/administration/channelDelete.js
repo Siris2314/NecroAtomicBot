@@ -1,33 +1,16 @@
-const {Client, Message} = require('discord.js')
+const { confirm } = require("../../classes/moderation");
 
 module.exports = {
-
-  name:'channeldelete',
-  description: 'Deletes a new channel',
-
-
-  async execute(message, args,client){
-
-    if(!message.member.permissions.has('MANAGE_CHANNELS')){
-      return message.channel.send({content:'Perms Denied'})
-    }
-    if(!message.guild.me.permissions.has('MANAGE_GUILD') || message.guild.me.permissions.has('MANAGE_MESSAGES')) {
-      return message.channel.send({content:'I must have ADMIN command to run this command'})
-  }
-
-    const channelTarget = message.mentions.channels.first()
-
-    if(!channelTarget){
-      return message.channel.send({content:'Please specify a channel name'})
-    }
-
-    channelTarget.delete().then((ch) => {
-        message.author.send({content:`Channel has been deleted`})
-    });
-
-
-
-  }
-
-
-}
+  name: "channeldelete",
+  description: "Deletes a new channel",
+  permission: "ManageChannels",
+  async execute(message, args, client) {
+    const channel = message.mentions.channels.first();
+    if (!channel) return message.channel.send("Please specify a channel name");
+    if (channel.guildId !== message.guild.id) return message.channel.send("That channel is in another server");
+    const { confirmed } = await confirm(message, `Delete ${channel} with all its messages?`);
+    if (!confirmed) return undefined;
+    await channel.delete();
+    await message.author.send(`Channel #${channel.name} has been deleted`).catch(() => {});
+  },
+};

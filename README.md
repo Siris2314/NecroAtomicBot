@@ -13,6 +13,7 @@
                - Utility: Utility commands for users, i.e. serverinfo, whois(user information)
                - Images: Powerful image manipulation commands
                - Gameinfo: Game information commands,currently only Genshin Impact and League Commands Available
+               - Music: Plays YouTube, Spotify and SoundCloud links in voice channels, with queues, lyrics and buttons
                
 #### Please contact us if you would like any features you would like added to the bot!               
         
@@ -36,13 +37,15 @@
   &nbsp;
 
 
-#
-##### Necro is currently being hosted on Heroku, any changes to hosting will be listed on this GitHub Repository
+# Run your own copy
 
-<a href="https://www.heroku.com/"><img src="https://www3.assets.heroku.com/assets/logo-purple-08fb38cebb99e3aac5202df018eb337c5be74d5214768c90a8198c97420e4201.svg" width="60%" height="auto"/></a>
-#
+You need [Node.js 22 or newer](https://nodejs.org) and MongoDB, or just [Docker](https://www.docker.com).
 
+```sh
+cp example.env .env    # then fill in the bot token
+docker compose up -d --build
+```
 
+**[docs/HOSTING.md](docs/HOSTING.md)** explains every step, including how to keep the bot online for free.
 
-
-
+After changing a command, `npm run check` loads everything and checks the slash commands. It needs no token.

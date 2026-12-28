@@ -1,49 +1,31 @@
-const Discord = require('discord.js');
-const axios = require('axios');
-require('dotenv').config()
-const token = process.env.riot
-const championName = require('./lolchamp.js');
+const { EmbedBuilder } = require("discord.js");
+const { getJSON } = require("../../classes/http");
+const { truncate } = require("../../classes/util");
 
+const DATA = "https://ddragon.leagueoflegends.com";
 
 module.exports = {
-
-    name:'champrotate',
-    description:"Shows Current Free Champion Rotation(LoL)", 
-    
-    async execute(message, args,client) {
-
-
-        const info  = axios.get(`https://euw1.api.riotgames.com/lol/platform/v3/champion-rotations?api_key=${token}`)
-            .then(response => {
-
-                var myChampions = [];
-                var championId = "";
-                var dataToPush = "";
-        
-        
-                for(var i = 0; i<14; i++){
-                    championId = championName.getChampionName(response.data.freeChampionIds[i])
-                    dataToPush = championId;
-                    myChampions.push(`${i+1}) ${dataToPush}`);
-                }
-                
-                var embed = new Discord.MessageEmbed()
-                .addField("Free champion rotation: ", `\`\`\`${myChampions.join('\n')}\`\`\``, true)
-                .addField("Powered by: ", `[developer.riotgames.com](https://developer.riotgames.com/)`)
-                .setTimestamp()
-                .setColor("0x#FF0000")
-                return message.channel.send({embeds:[embed]});
-        
-
-
-            })
-
-       
-
-
-    }
-
-
-
-
-}
+  name: "champrotate",
+  description: "Shows Current Free Champion Rotation(LoL)",
+  async execute(message) {
+    if (!process.env.riot) return message.channel.send("This command needs a key from https://developer.riotgames.com in the `riot` setting.");
+    const [rotation, [version]] = await Promise.all([
+      getJSON("https://euw1.api.riotgames.com/lol/platform/v3/champion-rotations", { headers: { "X-Riot-Token": process.env.riot } }),
+      getJSON(`${DATA}/api/versions.json`),
+    ]);
+    const { data } = await getJSON(`${DATA}/cdn/${version}/data/en_US/champion.json`);
+    const names = new Map(Object.values(data).map((champion) => [Number(champion.key), champion.name]));
+    const list = rotation.freeChampionIds.map((id, i) => `${i + 1}) ${names.get(id) ?? `Champion ${id}`}`);
+    return message.channel.send({
+      embeds: [
+        new EmbedBuilder()
+          .addFields(
+            { name: "Free champion rotation:", value: `\`\`\`${truncate(list.join("\n"), 1010)}\`\`\``, inline: true },
+            { name: "Powered by:", value: "[developer.riotgames.com](https://developer.riotgames.com/)" }
+          )
+          .setTimestamp()
+          .setColor("#FF0000"),
+      ],
+    });
+  },
+};

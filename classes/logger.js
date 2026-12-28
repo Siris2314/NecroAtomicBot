@@ -1,535 +1,171 @@
-const Discord = require("discord.js");
-const moment = require("moment");
+// Writes what happens in a server to the channel chosen with the "setlog" command.
+const { ChannelType, EmbedBuilder, Events } = require("discord.js");
 const Schema = require("../schemas/modlogs");
-const ms = require("ms");
-module.exports = (c) => {
-  console.log("Loaded Logger Module".green);
-  try {
-    c.on("channelCreate", function (channel) {
-      let types = {
-        GUILD_TEXT: "Text Channel",
-        GUILD_VOICE: "Voice Channel",
-        UNKNOWN: "No Type",
-        GUILD_NEWS: "News Channel",
-        GUILD_STORE: "Store Channel",
-        GUILD_CATEGORY: "Category",
-        GUILD_STAGE_VOICE: "Stage Channel",
-      };
-      send_log(
-        c,
-        channel.guild,
-        "GREEN",
-        "Channel Created",
-        `\`\`\`yaml\nChannelName: ${channel.name} \nChannelId: ${
-          channel.id
-        } \nChannelType: ${types[channel.type]} \nChannel Category: ${
-          channel.category
-        }\`\`\``
-      );
-    });
-    c.on("channelDelete", function (channel) {
-      let types = {
-        GUILD_TEXT: "Text Channel",
-        GUILD_VOICE: "Voice Channel",
-        UNKNOWN: "No Type",
-        GUILD_NEWS: "News Channel",
-        GUILD_STORE: "Store Channel",
-        GUILD_CATEGORY: "Category",
-        GUILD_STAGE_VOICE: "Stage Channel",
-      };
-      send_log(
-        c,
-        channel.guild,
-        "RED",
-        "Channel Deleted",
-        `\`\`\`yaml\nChannelName: ${channel.name} \nChannelId: ${
-          channel.id
-        } \nChannelType: ${types[channel.type]} \nChannel Category: ${
-          channel.category
-        }\`\`\``
-      );
-    });
+const { formatDuration, truncate } = require("./util");
 
-    c.on("userUpdate", async(oldUser, newUser) => {
+const typeName = (type) =>
+  ({
+    [ChannelType.GuildText]: "Text Channel",
+    [ChannelType.GuildVoice]: "Voice Channel",
+    [ChannelType.GuildAnnouncement]: "News Channel",
+    [ChannelType.GuildCategory]: "Category",
+    [ChannelType.GuildStageVoice]: "Stage Channel",
+    [ChannelType.GuildForum]: "Forum Channel",
+    [ChannelType.GuildMedia]: "Media Channel",
+  })[type] ?? "No Type";
 
-      if (oldUser.username !== newUser.username) {
-        send_log(
-          c,
-          newUser.guild,
-          "YELLOW",
-          "Username Updated",
-          `\`\`\`yaml\nOld Username: ${oldUser.username} \nUserId: ${oldUser.id} \nNew Username: ${newUser.username} \nUserNewId: ${newUser.id}\`\`\``
-        );
-      }
+/** A yaml code block with one "Name: value" line per entry. */
+const block = (values) =>
+  `\`\`\`yaml\n${Object.entries(values).map(([key, value]) => `${key}: ${truncate(String(value ?? "None").replaceAll("`", "'"), 1500)}`).join("\n")}\n\`\`\``;
 
+const time = (timestamp) => `<t:${Math.floor((timestamp ?? Date.now()) / 1000)}:F>`;
 
-      
-      
-    })
-    c.on("channelPinsUpdate", function (channel, time) {
-      send_log(
-        c,
-        channel.guild,
-        "YELLOW",
-        "Channel Pins Update",
-        `\`\`\`yaml\nChannelName: ${channel.name} \nChannelId: ${channel.id} \nPinned At: ${time}\`\`\``,
-        "https://emojipedia-us.s3.dualstack.us-west-1.amazonaws.com/thumbs/240/samsung/265/pushpin_1f4cc.png"
-      );
-    });
-    c.on("channelUpdate", function (oldChannel, newChannel) {
-      let newCat = newChannel.parent ? newChannel.parent.name : "NO PARENT";
-      let guildChannel = newChannel.guild;
-      if (!guildChannel || !guildChannel.available) return;
+async function log(guild, color, title, description, thumbnail) {
+  if (!guild) return;
+  const data = await Schema.findOne({ Guild: guild.id }).lean();
+  const channel = guild.channels.cache.get(data?.Channel);
+  if (!channel) return;
+  await channel.send({
+    embeds: [
+      new EmbedBuilder()
+        .setColor(color)
+        .setTitle(title)
+        .setDescription(truncate(description, 4096))
+        .setThumbnail(thumbnail ?? guild.iconURL())
+        .setTimestamp()
+        .setFooter({ text: guild.name, iconURL: guild.iconURL() ?? undefined }),
+    ],
+    allowedMentions: { parse: [] },
+  });
+}
 
-      let types = {
-        GUILD_TEXT: "Text Channel",
-        GUILD_VOICE: "Voice Channel",
-        null: "No Type",
-        GUILD_NEWS: "News Channel",
-        GUILD_STORE: "Store Channel",
-        GUILD_CATEGORY: "Category",
-        GUILD_STAGE_VOICE: "Stage Channel",
-      };
-      if (oldChannel.name != newChannel.name) {
-        send_log(
-          c,
-          oldChannel.guild,
-          "YELLOW",
-          "Channel Updated - NAME",
-          `\`\`\`yaml\nBefore: \nChannelName: ${oldChannel.name} \nChannelId: ${oldChannel.id} \n\n` +
-            `After: \nChannelName: ${newChannel.name} \nChannelId: ${newChannel.id} \`\`\``
-        );
-      } else if (oldChannel.type != newChannel.type) {
-        send_log(
-          c,
-          oldChannel.guild,
-          "YELLOW",
-          "Channel Updated - TYPE",
-          `\`\`\`yaml\nBefore: \nChannelName: ${oldChannel.name} \nChannelId: ${
-            oldChannel.id
-          } \nChannelType: ${types[oldChannel.type]} \n\n` +
-            `After: \nChannelName: ${newChannel.name} \nChannelId: ${
-              newChannel.id
-            } \nChannelType: ${types[newChannel.type]}\`\`\``
-        );
-      } else if (oldChannel.topic != newChannel.topic) {
-        if (oldChannel.topic == null) {
-          oldChannel.topic = "None";
-        } else if (newChannel.topic == null) {
-          newChannel.topic = "None";
-        }
-        send_log(
-          c,
-          oldChannel.guild,
-          "YELLOW",
-          "Channel Updated - TOPIC",
-          `\`\`\`yaml\nBefore: \nChannelName: ${oldChannel.name} \nChannelId: ${oldChannel.id} \nChannelTopic: ${oldChannel.topic} \n\n` +
-            `After: \nChannelName: ${newChannel.name} \nChannelId: ${newChannel.id} \nChannelTopic: ${newChannel.topic}\`\`\``
-        );
-      }
-    });
-    c.on("emojiCreate", function (emoji) {
-      send_log(
-        c,
-        emoji.guild,
-        "GREEN",
-        "EMOJI CREATED",
-        `\`\`\`yaml\nEMOJI: ${emoji} \nEMOJI ID: ${emoji.id} \nEMOJI URL: ${emoji.url}\`\`\``
-      );
-    });
-    c.on("emojiDelete", function (emoji) {
-      send_log(
-        c,
-        emoji.guild,
-        "RED",
-        "EMOJI DELETED",
-        `\`\`\`yaml\nEMOJI: ${emoji} \nEMOJI ID: ${emoji.id} \nEMOJI URL: ${emoji.url}\`\`\``
-      );
-    });
-    c.on("emojiUpdate", function (oldEmoji, newEmoji) {
-      if (oldEmoji.name !== newEmoji.name) {
-        send_log(
-          c,
-          oldEmoji.guild,
-          "ORANGE",
-          "EMOJI NAME CHANGED",
-          `__Emoji: ${newEmoji}__\n\n**Before: ${oldEmoji.name}\n**After**: ${newEmoji.name} \nEmoji ID: ${newEmoji.id} `
-        );
-      }
-    });
-    c.on("guildBanAdd", function (ban) {
-      send_log(
-        c,
-        ban.guild,
-        "RED",
-        `USER BANNED`,
-        `\`\`\`yaml\nUser: ${ban.user.username} \nBanned User ID: ${
-          ban.user.id
-        } \nReason for Ban: ${
-          ban.reason ? ban.reason : "No Reason Given"
-        } \`\`\``
-      );
-    });
-    c.on("guildBanRemove", function (ban) {
-      send_log(
-        c,
-        ban.guild,
-        "ORANGE",
-        `USER UNBANNED`,
-        `\`\`\`yaml\nUser: ${ban.user.username} \nBanned User ID: ${ban.user.id} \n${ban.user.tag} \`\`\``
-      );
-    });
-    c.on("guildMemberAdd", function (member) {
-      send_log(
-        c,
-        member.guild,
-        "GREEN",
-        "Member Joined",
-        `\`\`\`yaml\nMember: ${member.user.username} \nMember ID: ${
-          member.user.id
-        } \nMember Type: ${
-          member.user.bot ? member.user.bot : "Guild Member"
-        }\`\`\``,
-        member.user.displayAvatarURL({ dynamic: true })
-      );
-    });
-    c.on("guildMemberRemove", function (member) {
-      send_log(
-        c,
-        member.guild,
-        "RED",
-        "Member Left",
-        `\`\`\`yaml\nMember: ${member.user.username} \nMember ID: ${
-          member.user.id
-        } \nMember Type: ${
-          member.user.bot ? member.user.bot : "Guild Member"
-        }\`\`\``,
-        member.user.displayAvatarURL({ dynamic: true })
-      );
-    });
-    c.on("guildMembersChunk", function (members, guild, chunk) {
-      send_log(
-        c,
-        guild,
-        "RED",
-        `MEMBER RAID BAN, ${members.length} USERS BANNED`,
-        members.map(
-          (user, index) => `${index}) - ${user} - ${user.tag} - ${user.id}`
-        )
-      );
-    });
-    c.on("messageDelete", function (message) {
-      if (message.author == null || message.author.bot) return;
-      if (!message.channel.type == "GUILD_TEXT") return;
+const isLogChannel = async (message) =>
+  Boolean(await Schema.exists({ Guild: message.guildId, Channel: message.channelId }));
 
-      send_log(
-        c,
-        message.guild,
-        "ORANGE",
-        "MESSAGE DELETED",
-        `\`\`\`yaml\nAuthor: ${message.author.tag} \nDate: ${moment(
-          message.createdTimestamp
-        ).format("LL")} ${moment(message.createdTimestamp).format(
-          "LT"
-        )}, ${moment(message.createdTimestamp).fromNow()} \nChannel: ${
-          message.channel.name
-        } \nDeleted Message: ${message.content.replace(
-          /`/g,
-          "'"
-        )} \nAttachment URL: ${
-          message.attachments.map((x) => x.proxyURL)
-            ? message.attachments.map((x) => x.proxyURL)
-            : "No Images Sent"
-        }\`\`\``
-      );
-    });
-    c.on("messageDeleteBulk", function (messages) {
-      send_log(
-        c,
-        messages.first().guild,
-        "RED",
-        `Bulk Delete: ${messages.size} messages`,
-        `\`\`\`yaml\n${messages.size} Messages Deleted in ${
-          messages.first().channel.name
-        }\`\`\``
-      );
-    });
-    c.on("messageUpdate", function (oldMessage, newMessage) {
-      if (oldMessage.author == null) return;
-
-      if (!oldMessage.channel.type == "GUILD_TEXT") return;
-      if (!newMessage.channel.type == "GUILD_TEXT") return;
-
-      if (oldMessage.content === newMessage.content) return;
-      send_log(
-        c,
-        oldMessage.guild,
-        "YELLOW",
-        "MESSAGE UPDATED",
-        `**Author : ** <@${newMessage.member.user.id}> - *${
-          newMessage.member.user.tag
-        }*
-            **Date : ** ${moment(newMessage.createdTimestamp).format(
-              "LL"
-            )} ${moment(newMessage.createdTimestamp).format("LT")}, ${moment(
-          newMessage.createdTimestamp
-        ).fromNow()}
-            **Channel : ** <#${newMessage.channel.id}> - *${
-          newMessage.channel.name
-        }*
-            **Original Message : ** 
-            \`\`\`yaml\n${oldMessage.content.replace(/`/g, "'")} \`\`\`}
-            **Updated Message : ** 
-            \`\`\`yaml\n${newMessage.content.replace(/`/g, "'")} \`\`\`}`
-      );
-    });
-    c.on("roleCreate", function (role) {
-      send_log(
-        c,
-        role.guild,
-        "GREEN",
-        "ROLE CREATED",
-        `ROLE: ${role}\nROLENAME: ${role.name}\nCOLOR: ${role.hexColor}\n POSITION: ${role.position}`
-      );
-    });
-    c.on("roleDelete", function (role) {
-      send_log(
-        c,
-        role.guild,
-        "RED",
-        "ROLE DELETED",
-        `ROLE: ${role}\nROLENAME: ${role.name}\nROLEID: ${role.id}\nCOLOR: ${role.hexColor}\n POSITION: ${role.position}`
-      );
-    });
-    c.on("roleUpdate", function (oldRole, newRole) {
-      if (oldRole.name !== newRole.name) {
-        send_log(
-          c,
-          oldRole.guild,
-          "ORANGE",
-          "ROLE NAME CHANGED",
-          `__ROLE: ${oldRole}__ \n\n **Before:** \`${oldRole.name}\ 
-                **After:** \`${newRole.name}\
-                **Role ID:** \`${newRole.id}\``
-        );
-      } else if (oldRole.color !== newRole.color) {
-        send_log(
-          c,
-          oldRole.guild,
-          "ORANGE",
-          "ROLE COLOR CHANGED",
-          `__ROLE: ${oldRole}__ \n\n **Before:** \`${oldRole.color.toString(
-            16
-          )}\ 
-                **After:** \`${newRole.color.toString(16)}\
-                **Role ID:** \`${newRole.id}\``
-        );
-      } else {
-        send_log(
-          c,
-          oldRole.guild,
-          "RED",
-          "ROLE PERMS CHANGED",
-          `__ROLE: ${newRole}__ \n **THE PERMISSIONS CHANGED PLEASE CHECK**\n **Role ID: \`${newRole.id}\``
-        );
-      }
-    });
-    c.on("voiceStateUpdate", function (oldState, newState) {
-      if (oldState.channel == null && newState.channel) {
-        send_log(
-          c,
-          oldState.guild,
-          "BLUE",
-          `Member connected to VC`,
-          `${newState.member} has connected to ${newState.channel}`
-        );
-      } else if (
-        oldState.channel !== newState.channel &&
-        newState.channelId !== null
-      ) {
-        send_log(
-          c,
-          oldState.guild,
-          "BLUE",
-          `Member has switched voice channels`,
-          `${newState.member} switched from ${oldState.channel} => ${newState.channel}`
-        );
-      } else if (newState.channelId == null) {
-        send_log(
-          c,
-          oldState.guild,
-          "RED",
-          `Member disconnected from VC`,
-          `${oldState.member} has disconnected from ${oldState.channel}`
-        );
-      }
-    });
-    c.on("guildUpdate", function (oldGuild, newGuild) {
-      if (
-        oldGuild.premiumSubscriptionCount < newGuild.premiumSubscriptionCount
-      ) {
-        const difference =
-          newGuild.premiumSubscriptionCount - oldGuild.premiumSubscriptionCount;
-
-        send_log(
-          c,
-          oldGuild,
-          "BLUE",
-          `Server Boosts Increase`,
-          `Your boosts have increased by ${difference} boosts`
-        );
-      } else if (
-        oldGuild.premiumSubscriptionCount > newGuild.premiumSubscriptionCount
-      ) {
-        const difference =
-          oldGuild.premiumSubscriptionCount - newGuild.premiumSubscriptionCount;
-
-        send_log(
-          c,
-          oldGuild,
-          "RED",
-          `Server Boosts Decrease`,
-          `Your boosts have decreased by ${difference} boosts`
-        );
-      }
-    });
-    c.on("stickerCreate", function (sticker) {
-      send_log(
-        c,
-        sticker.guild,
-        "BLUE",
-        "New Sticker Created",
-        `Sticker ${sticker} \nSticker ID: ${sticker.id} \nSticker Name: ${sticker.name} \nAdded By ${sticker.user}`,
-        sticker.url
-      );
-    });
-
-    c.on("threadCreate", function (thread) {
-      const guild = thread.guild;
-
-      const member = guild.members.cache.get(thread.ownerId);
-
-      const archive = thread.autoArchiveDuration / 60;
-
-      const name = thread.name;
-
-      const parent = thread.parent;
-
-      let locked = "";
-
-      if (thread.locked) {
-        locked = "Thread is Locked";
-      } else {
-        locked = "Thread is not Locked";
-      }
-
-      send_log(
-        c,
-        guild,
-        "BLUE",
-        "New Thread Created",
-        `\`\`\`yaml\nThread Name: ${name} \nThread Creator: ${
-          member.user.username
-        } \nThread Channel: ${
-          parent.name
-        } \nTime of Message for Thread: ${moment(
-          thread.createdTimestamp
-        ).format("LL")} ${moment(thread.createdTimestamp).format(
-          "LT"
-        )}, ${moment(
-          thread.createdTimestamp
-        ).fromNow()} \nDuration for Inactivity Thread: ${archive} hours \nLocked: ${locked} \`\`\``
-      );
-    });
-
-    c.on("threadDelete", function (thread) {
-      const guild = thread.guild;
-      const member = guild.members.cache.get(thread.ownerId);
-
-      const archive = thread.autoArchiveDuration / 60;
-
-      const name = thread.name;
-
-      const parent = thread.parent;
-
-      send_log(
-        c,
-        guild,
-        "RED",
-        "Thread Deleted",
-        `\`\`\`yaml\nThread Name: ${name} \nThread Creator: ${
-          member.user.username
-        } \nThread Channel: ${parent.name} \nTime of Deletion: ${moment(
-          thread.archivedTimestamp
-        ).format("LL")} ${moment(thread.archivedTimestamp).format(
-          "LT"
-        )}, ${moment(
-          thread.archivedTimestamp
-        ).fromNow()} \nTime the thread was up for: ${archive} hours \`\`\``
-      );
-    });
-
-    c.on("threadMembersUpdate", function (oldMembers, newMembers) {
-      console.log(oldMembers.size);
-      console.log(oldMembers.size);
-    });
-
-    c.on("inviteCreate", function (invite) {
-      send_log(
-        c,
-        invite.guild,
-        "BLUE",
-        "Server Invite Created",
-        `\`\`\`yaml\nInvite Channel: ${invite.channel} \nInvite URL: ${
-          invite.url
-        } \nInvite Duration: ${ms(invite.maxAge)} \nMax Invite Uses: ${
-          invite.maxUses
-        }\`\`\``
-      );
-    });
-  } catch (e) {
-    console.log(String(e.stack).yellow);
-  }
+const listeners = {
+  [Events.ChannelCreate]: (channel) =>
+    log(channel.guild, "Green", "Channel Created", block({
+      ChannelName: channel.name, ChannelId: channel.id, ChannelType: typeName(channel.type), "Channel Category": channel.parent?.name,
+    })),
+  [Events.ChannelDelete]: (channel) =>
+    log(channel.guild, "Red", "Channel Deleted", block({
+      ChannelName: channel.name, ChannelId: channel.id, ChannelType: typeName(channel.type), "Channel Category": channel.parent?.name,
+    })),
+  [Events.ChannelPinsUpdate]: (channel, date) =>
+    log(channel.guild, "Yellow", "Channel Pins Update", block({ ChannelName: channel.name, ChannelId: channel.id, "Pinned At": date })),
+  [Events.ChannelUpdate]: async (before, after) => {
+    const changes = [["NAME", "name"], ["TYPE", "type"], ["TOPIC", "topic"]].filter(([, key]) => before[key] !== after[key]);
+    for (const [label, key] of changes) {
+      const show = (channel) => (key === "type" ? typeName(channel.type) : channel[key]);
+      await log(after.guild, "Yellow", `Channel Updated - ${label}`, block({
+        ChannelName: after.name, ChannelId: after.id, Before: show(before), After: show(after),
+      }));
+    }
+  },
+  [Events.UserUpdate]: async (before, after) => {
+    if (before.partial || before.username === after.username) return;
+    const guilds = after.client.guilds.cache.filter((guild) => guild.members.cache.has(after.id));
+    for (const guild of guilds.values()) {
+      await log(guild, "Yellow", "Username Updated", block({ "Old Username": before.username, "New Username": after.username, UserId: after.id }));
+    }
+  },
+  [Events.GuildEmojiCreate]: (emoji) =>
+    log(emoji.guild, "Green", "EMOJI CREATED", block({ EMOJI: emoji.name, "EMOJI ID": emoji.id, "EMOJI URL": emoji.imageURL() }), emoji.imageURL()),
+  [Events.GuildEmojiDelete]: (emoji) =>
+    log(emoji.guild, "Red", "EMOJI DELETED", block({ EMOJI: emoji.name, "EMOJI ID": emoji.id, "EMOJI URL": emoji.imageURL() })),
+  [Events.GuildEmojiUpdate]: async (before, after) => {
+    if (before.name === after.name) return;
+    await log(after.guild, "Orange", "EMOJI NAME CHANGED", `__Emoji: ${after}__\n\n**Before**: ${before.name}\n**After**: ${after.name}\nEmoji ID: ${after.id}`);
+  },
+  [Events.GuildBanAdd]: async (ban) => {
+    const { reason } = ban.partial ? await ban.fetch().catch(() => ban) : ban;
+    await log(ban.guild, "Red", "USER BANNED", block({ User: ban.user.username, "Banned User ID": ban.user.id, "Reason for Ban": reason ?? "No Reason Given" }));
+  },
+  [Events.GuildBanRemove]: (ban) =>
+    log(ban.guild, "Orange", "USER UNBANNED", block({ User: ban.user.username, "Unbanned User ID": ban.user.id })),
+  [Events.GuildMemberAdd]: (member) =>
+    log(member.guild, "Green", "Member Joined", block({
+      Member: member.user.username, "Member ID": member.id, "Member Type": member.user.bot ? "Bot" : "Guild Member",
+    }), member.user.displayAvatarURL()),
+  [Events.GuildMemberRemove]: (member) =>
+    log(member.guild, "Red", "Member Left", block({
+      Member: member.user.username, "Member ID": member.id, "Member Type": member.user.bot ? "Bot" : "Guild Member",
+    }), member.user.displayAvatarURL()),
+  [Events.MessageDelete]: async (message) => {
+    if (!message.guild || !message.author || message.author.bot || (await isLogChannel(message))) return;
+    await log(message.guild, "Orange", "MESSAGE DELETED", `**Date:** ${time(message.createdTimestamp)}\n**Channel:** ${message.channel}\n${block({
+      Author: message.author.tag,
+      "Deleted Message": message.content || "No text",
+      "Attachment URL": message.attachments.map((file) => file.proxyURL).join("\n") || "No Images Sent",
+    })}`);
+  },
+  [Events.MessageBulkDelete]: (messages, channel) =>
+    log(channel.guild, "Red", `Bulk Delete: ${messages.size} messages`, block({ Channel: channel.name, "Messages Deleted": messages.size })),
+  [Events.MessageUpdate]: async (before, after) => {
+    if (!after.guild || before.partial || !after.author || after.author.bot || before.content === after.content) return;
+    await log(after.guild, "Yellow", "MESSAGE UPDATED",
+      `**Author:** ${after.author} - *${after.author.tag}*\n**Date:** ${time(after.createdTimestamp)}\n**Channel:** ${after.channel} [Jump](${after.url})\n${block({
+        "Original Message": before.content, "Updated Message": after.content,
+      })}`);
+  },
+  [Events.GuildRoleCreate]: (role) =>
+    log(role.guild, "Green", "ROLE CREATED", `ROLE: ${role}\nROLENAME: ${role.name}\nCOLOR: ${role.hexColor}\nPOSITION: ${role.position}`),
+  [Events.GuildRoleDelete]: (role) =>
+    log(role.guild, "Red", "ROLE DELETED", `ROLENAME: ${role.name}\nROLEID: ${role.id}\nCOLOR: ${role.hexColor}\nPOSITION: ${role.position}`),
+  [Events.GuildRoleUpdate]: async (before, after) => {
+    if (before.name !== after.name) {
+      await log(after.guild, "Orange", "ROLE NAME CHANGED", `__ROLE: ${after}__\n\n**Before:** \`${before.name}\`\n**After:** \`${after.name}\`\n**Role ID:** \`${after.id}\``);
+    }
+    if (before.hexColor !== after.hexColor) {
+      await log(after.guild, "Orange", "ROLE COLOR CHANGED", `__ROLE: ${after}__\n\n**Before:** \`${before.hexColor}\`\n**After:** \`${after.hexColor}\`\n**Role ID:** \`${after.id}\``);
+    }
+    if (before.permissions.bitfield !== after.permissions.bitfield) {
+      const added = before.permissions.missing(after.permissions).join(", ") || "None";
+      const removed = after.permissions.missing(before.permissions).join(", ") || "None";
+      await log(after.guild, "Red", "ROLE PERMS CHANGED", `__ROLE: ${after}__\n**Added:** ${added}\n**Removed:** ${removed}\n**Role ID:** \`${after.id}\``);
+    }
+  },
+  [Events.VoiceStateUpdate]: async (before, after) => {
+    if (before.channelId === after.channelId) return;
+    const member = after.member ?? before.member;
+    if (!before.channelId) await log(after.guild, "Blue", "Member connected to VC", `${member} has connected to ${after.channel}`);
+    else if (!after.channelId) await log(after.guild, "Red", "Member disconnected from VC", `${member} has disconnected from ${before.channel ?? "a deleted channel"}`);
+    else await log(after.guild, "Blue", "Member has switched voice channels", `${member} switched from ${before.channel} => ${after.channel}`);
+  },
+  [Events.GuildUpdate]: async (before, after) => {
+    const difference = after.premiumSubscriptionCount - before.premiumSubscriptionCount;
+    if (difference > 0) await log(after, "Blue", "Server Boosts Increase", `Your boosts have increased by ${difference} boosts`);
+    if (difference < 0) await log(after, "Red", "Server Boosts Decrease", `Your boosts have decreased by ${-difference} boosts`);
+  },
+  [Events.GuildStickerCreate]: (sticker) =>
+    log(sticker.guild, "Blue", "New Sticker Created", `Sticker ID: ${sticker.id}\nSticker Name: ${sticker.name}`, sticker.url),
+  [Events.ThreadCreate]: async (thread, isNew) => {
+    if (!isNew) return;
+    await log(thread.guild, "Blue", "New Thread Created", `**Thread:** ${thread}\n**Creator:** <@${thread.ownerId}>\n${block({
+      "Thread Name": thread.name, "Thread Channel": thread.parent?.name,
+      "Duration for Inactivity": `${thread.autoArchiveDuration / 60} hours`, Locked: thread.locked ? "Yes" : "No",
+    })}`);
+  },
+  [Events.ThreadDelete]: (thread) =>
+    log(thread.guild, "Red", "Thread Deleted", `**Creator:** <@${thread.ownerId}>\n${block({
+      "Thread Name": thread.name, "Thread Channel": thread.parent?.name,
+      "Time the thread was up for": formatDuration(Date.now() - (thread.createdTimestamp ?? Date.now())),
+    })}`),
+  [Events.InviteCreate]: (invite) =>
+    log(invite.guild, "Blue", "Server Invite Created", block({
+      "Invite Channel": invite.channel?.name, "Invite URL": invite.url,
+      "Invite Duration": invite.maxAge ? formatDuration(invite.maxAge * 1000) : "Forever", "Max Invite Uses": invite.maxUses || "No limit",
+    })),
 };
 
-async function send_log(client, guild, color, title, description, thumb) {
-  try {
-    if(!guild || !client) return;
-    await Schema.findOne({ Guild: guild.id }, async (err, data) => {
-
-      if(!data) return;
-      const logembed = new Discord.MessageEmbed()
-        .setColor(color ? color : "RANDOM")
-        .setDescription(description ? description.substr(0, 2048) : "\u200b")
-        .setTitle(title ? title.substr(0, 256) : "\u200b")
-        .setThumbnail(thumb ? thumb : guild.iconURL({ format: "png" }))
-        .setTimestamp()
-        .setFooter({text:guild.name, iconURL: guild.iconURL({ format: "png" })});
-
-
-      const logger = await client.channels.cache.get(data.Channel);
-
-      if (!logger) {
-        return;
+module.exports = (client) => {
+  for (const [event, listener] of Object.entries(listeners)) {
+    client.on(event, async (...args) => {
+      try {
+        await listener(...args);
+      } catch (error) {
+        console.error(`Could not log ${event}:`, error.message);
       }
-      logger
-        .createWebhook(client.user.username, {
-          avatar: client.user.displayAvatarURL({ format: "png" }),
-        })
-        .then((webhook) => {
-          webhook
-            .send({
-              username: client.user.username,
-              avatarURL: client.user.displayAvatarURL({ format: "png" }),
-              embeds: [logembed],
-            })
-            .then((msg) =>
-              webhook.delete().catch((e) => console.log(String(e.stack).yellow))
-            )
-            .catch((e) => console.log(String(e.stack).yellow));
-        });
     });
-  } catch (e) {
-    console.log(String(e.stack).yellow);
   }
-}
+};

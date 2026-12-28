@@ -1,25 +1,16 @@
-const Meme = require("memer-api");
-require("dotenv").config();
-const key = process.env.memeapi
-const memer = new Meme(key);
-const Discord = require('discord.js')
-
+const { Canvas } = require("canvacord");
+const { avatarFile } = require("../../classes/canvas");
+const { truncate } = require("../../classes/util");
 
 module.exports = {
-    name:'youtrash',
-    description: 'Youtube Meme Command',
-
-    async execute(message,args,client){
-        const avatar = message.author.displayAvatarURL({format: 'png'})
-        const text = args.join(" ")
-        const username = message.author.username;
-
-        memer.youtube(avatar, username, text).then(image => {
-            
-            const attachment = new Discord.MessageAttachment(image, "youtube.png");
-            message.channel.send({files: [attachment]});
-        }) 
-
-
-    }
-}
+  name: "youtrash",
+  description: "Youtube Meme Command",
+  usage: "<comment>",
+  async execute(message, args) {
+    if (!args.length) return message.channel.send("Please provide the text of the comment");
+    const image = await Canvas.youtube({
+      username: message.author.username, content: truncate(args.join(" "), 100), avatar: await avatarFile(message.author), dark: true,
+    });
+    return message.channel.send({ files: [{ attachment: image, name: "youtube.png" }] });
+  },
+};

@@ -1,85 +1,63 @@
-const Instagram = require('scraper-instagram')
-const {MessageEmbed} = require('discord.js')
-const reactionMenu = require("discordv13-pagination")
-const instaID = process.env.instaID
-require('dotenv').config();
+const { EmbedBuilder } = require("discord.js");
+const { getJSON } = require("../../classes/http");
+const paginate = require("../../classes/paginator");
+const { truncate } = require("../../classes/util");
 
-
+const number = (value) => (value ?? 0).toLocaleString("en-US");
 
 module.exports = {
-  name:'instagram',
-  description:'Returns Instagram Profile',
-
-  async execute(message,args,client){
-    let Text = args.join(" ")
-    if(!Text) return message.channel.send('Please Enter a username to find')
-    let Replaced = Text.replace(/ +/g, " ")
-
-    const InstaClient = new Instagram();
-    const yourSessionId = instaID;
-
-    const verified_instagram = '✔️';
-
-    const instagram = await InstaClient.authBySessionId(yourSessionId)
-      .catch(err => console.error(err))
-
-    console.log(instagram)
-
+  name: "instagram",
+  description: "Returns Instagram Profile",
+  usage: "<username>",
+  async execute(message, args) {
+    const username = args[0]?.replace(/^@/, "");
+    if (!/^[\w.]{1,30}$/.test(username ?? "")) return message.channel.send("Please Enter a username to find");
+    const url = `https://www.instagram.com/${username}/`;
+    const session = process.env.instaID;
+    let user;
     try {
-      const insta = await InstaClient.getProfile(Replaced)
-      const profileUrl = `https://www.instagram.com/${Replaced}`;
-      const postUrl = 'https://www.instagram.com/p/';
-
-
-      console.log(insta.name)
-
-      const embed = new MessageEmbed()
-        .setTitle('\*\*Instagram\*\*')
-        .addField(`\*\*${insta.name} (@${Replaced}) ${insta.verified ? `${verified_instagram}`: ''} ${insta.private ? '🔒' : ''}\*\*`,
-      `${insta.bio} ${profileUrl}`)
-        .setColor('RANDOM')
-        .setThumbnail(insta.pic)
-        .addFields(
-          {name: 'TotalPosts', value: `${insta.posts ? insta.posts : 0}`, inline:true},
-          {name:'Followers', value: `${insta.followers}`, inline:true},
-          {name: 'Followings', value:`${insta.following}`, inline:true}
-        )
-        .setTimestamp()
-        .setFooter(message.author.tag, message.author.displayAvatarURL({dynamic:true}))
-
-        try{
-          if(!insta.lastPosts[0].caption || insta.lastPosts[0].caption === null){
-            insta.lastPosts[0].caption = '-'
-          }
-          const post  = new MessageEmbed()
-            .setTitle('\*\*Instagram\*\*')
-            .addField(`\*\*${insta.name} (@${Replaced}) ${insta.verified ? `${verified_instagram}`: ``} ${insta.private ? '🔒' : ''}\*\*`,
-          `${postUrl}${insta.lastPosts[0].shortcode}`)
-            .setColor('RANDOM')
-            .addField('Stats',
-`❤️ : \`${insta.lastPosts[0].likes}\` 📋: \`${insta.lastPosts[0].comments}\``)
-          .setThumbnail(insta.lastPosts[0].thumbnail)
-          .setTimestamp()
-          
-
-          pages =[
-            embed,
-            post
-          ];
-
-          reactionMenu(message, pages);
-          
-
-        } catch(error){
-            message.channel.send({embeds:[embed]})
-        }
-
-
-    } catch(error){
-      message.channel.send('Couldnt look into user')
-
-      console.log(error)
-
+      const { data } = await getJSON("https://www.instagram.com/api/v1/users/web_profile_info/", {
+        query: { username },
+        headers: { "X-IG-App-ID": "936619743392459", ...(session ? { Cookie: `sessionid=${session}` } : {}) },
+      });
+      user = data.user;
+    } catch (error) {
+      // Instagram often refuses servers that are not logged in.
+      console.error("instagram:", error.message);
+      return message.channel.send(`Instagram did not answer me. Here is the profile: ${url}`);
     }
-  }
-}
+    if (!user) return message.channel.send("Couldnt look into user");
+
+    const heading = truncate(`${user.full_name || username} (@${username}) ${user.is_verified ? "✔️" : ""}${user.is_private ? "🔒" : ""}`, 256);
+    const base = () =>
+      new EmbedBuilder()
+        .setTitle("**Instagram**")
+        .setURL(url)
+        .setColor("Random")
+        .setTimestamp()
+        .setFooter({ text: message.author.tag, iconURL: message.author.displayAvatarURL() });
+    const media = user.edge_owner_to_timeline_media;
+    const pages = [
+      base()
+        .setThumbnail(user.profile_pic_url_hd)
+        .addFields(
+          { name: heading, value: truncate(`${user.biography} ${url}`, 1024) },
+          { name: "TotalPosts", value: number(media?.count), inline: true },
+          { name: "Followers", value: number(user.edge_followed_by?.count), inline: true },
+          { name: "Followings", value: number(user.edge_follow?.count), inline: true }
+        ),
+    ];
+    const post = media?.edges?.[0]?.node;
+    if (post) {
+      pages.push(
+        base()
+          .setImage(post.thumbnail_src)
+          .addFields(
+            { name: heading, value: `https://www.instagram.com/p/${post.shortcode}` },
+            { name: "Stats", value: `❤️ : \`${number(post.edge_liked_by?.count)}\` 📋: \`${number(post.edge_media_to_comment?.count)}\`` }
+          )
+      );
+    }
+    return paginate(message, pages);
+  },
+};

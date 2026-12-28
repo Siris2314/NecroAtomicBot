@@ -1,25 +1,14 @@
-const RankSchema = require("../../schemas/ranks")
-const {Client, Message, MessageEmbed} = require('discord.js')
+const RankSchema = require("../../schemas/ranks");
 
 module.exports = {
-    name:'rank',
-    description:'Singular Rank Display',
-
-    async execute(message,args,client){
-
-
-        const rankName = args.join(" ")
-        if(!rankName) return message.channel.send({content:'Please specify a rank'})
-
-        RankSchema.findOne({Guild: message.guild.id}, async(err, data) => {
-
-            if(!data) return message.channel.send({content:'Rank does not exist'})
-
-            message.member.roles.add(data.Role)
-
-            return message.channel.send({content:`You have received <@&${data.Role}`})
-            
-        })
-
-    }
-}
+  name: "rank",
+  description: "Singular Rank Display",
+  async execute(message, args, client) {
+    const name = args.join(" ");
+    if (!name) return message.channel.send("Please specify a rank");
+    const data = await RankSchema.findOne({ Guild: message.guild.id, Rank: name }).lean();
+    if (!data) return message.channel.send("Rank does not exist");
+    await message.member.roles.add(data.Role);
+    await message.channel.send({ content: `You have received <@&${data.Role}>`, allowedMentions: { parse: [] } });
+  },
+};

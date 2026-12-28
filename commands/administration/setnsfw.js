@@ -1,103 +1,27 @@
-const Schema = require('../../schemas/nsfw')
+const Schema = require("../../schemas/nsfw");
 
 module.exports = {
-    name:'setnsfw',
-    description:'Enables anti nsfw system in server mode',
-
-    async execute(message,args,client){
-
-        const option = args[0] 
-
-        if(!message.member.permissions.has('ADMINISTRATOR')) return message.channel.send({content:'Invalid permissions'})
-
-        if(!option){
-            client.embed(message, {
-                title:'No Option Provided',
-                description:`Please provide an option either on or off`,
-                color:'#2F3136',
-                thumbnail: {
-                    url:message.guild.iconURL({dynamic:true})
-                },
-                timestamp: Date.now(),
-                
-            }) 
-
-
-        }
-     else{
-
-        if(option.toLowerCase() === 'on'){
-            await Schema.findOne({Server:message.guild.id}, async(err,data)=>{
-                if(!data){
-                    new Schema({
-                        Server:message.guild.id,
-                    }).save()
-
-                    client.embed(message, {
-                        title:':white_check_mark: Anti-NSFW Enabled',
-                        description:`${message.author.username} has enabled ANTI-NSFW in the server`,
-                        color:'#2F3136',
-                        thumbnail: {
-                            url:message.guild.iconURL({dynamic:true})
-                        },
-                        timestamp: Date.now(),
-                        
-                    }) 
-                }
-                else{
-                    message.channel.send({content:'Anti NSFW System was already enabled'})
-                    
-                }
-               
-
-
-
-            })
-        }
-        else if(option.toLowerCase() === 'off'){
-            await Schema.findOne({Server:message.guild.id}, async(err,data)=>{
-                if(!data) return message.channel.send({content:'Anti NSFW was never enabled'})
-                
-                data.delete()
-
-                client.embed(message, {
-                    title:':x: Anti-NSFW Disabled',
-                    description:`${message.author.username} has disabled ANTI-NSFW in the server`,
-                    color:'#2F3136',
-                    thumbnail: {
-                        url:message.guild.iconURL({dynamic:true})
-                    },
-                    timestamp: Date.now(),
-                    
-                }) 
-
-
-            })
-
-        }
-        else{
-
-            client.embed(message, {
-                title:':x: Incorrect options',
-                description:`Invalid option,please use <prefix> nsfw enable/disable to enable or disable this system`,
-                color:'#2F3136',
-                thumbnail: {
-                    url:message.guild.iconURL({dynamic:true})
-                },
-                timestamp: Date.now(),
-                
-            }) 
-
-
-        }
-
-     }
-
+  name: "setnsfw",
+  description: "Enables anti nsfw system in server mode",
+  usage: "<prefix> setnsfw on/off",
+  permission: "Administrator",
+  async execute(message, args, client) {
+    const key = { Server: message.guild.id };
+    const option = args[0]?.toLowerCase();
+    const send = (title, description) =>
+      client.embed(message, {
+        title, description, color: client.color.invis, thumbnail: { url: message.guild.iconURL() }, timestamp: Date.now(),
+      });
+    if (option === "on") {
+      if (await Schema.exists(key)) return message.channel.send("Anti NSFW System was already enabled");
+      await Schema.create(key);
+      return send(":white_check_mark: Anti-NSFW Enabled", `${message.author.username} has enabled ANTI-NSFW in the server`);
     }
-
-
-
-
-
-}
-
+    if (option === "off") {
+      const { deletedCount } = await Schema.deleteMany(key);
+      if (!deletedCount) return message.channel.send("Anti NSFW was never enabled");
+      return send(":x: Anti-NSFW Disabled", `${message.author.username} has disabled ANTI-NSFW in the server`);
+    }
+    return send(option ? ":x: Incorrect options" : "No Option Provided", "Please provide an option either on or off");
+  },
+};

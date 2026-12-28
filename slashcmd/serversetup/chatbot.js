@@ -1,58 +1,18 @@
-const { CommandInteraction, Client, MessageEmbed } = require("discord.js");
 const Schema = require("../../schemas/chatbot-channel");
+const { toggle } = require("../../classes/options");
 
 module.exports = {
   name: "chatbot",
-  description: "Enable/Disable Chatbot",
-  permission: "ADMINISTRATOR",
-  options: [
-    {
-      name: "choice",
-      description: "Enable/Disable Chatbot System",
-      type: "STRING",
-      required: true,
-      choices: [
-        {
-          name: "enable",
-          value: "enable",
-        },
-        {
-          name: "disable",
-          value: "disable",
-        },
-      ],
-    },
-  ],
-
-  /**
-   *
-   * @param {Client} client
-   * @param {CommandInteraction} interaction
-   */
-
+  description: "Enable/Disable Chatbot in this channel",
+  permission: "Administrator",
+  options: [toggle("Enable/Disable Chatbot System")],
   run: async (client, interaction) => {
-    let args = interaction.options.data;
-    let choice = args[0]?.value;
-
-    if (choice.toLowerCase() === "enable") {
-      Schema.findOne({ Guild: interaction.guild.id }, async (err, data) => {
-        if (data) {
-          data.delete();
-        } else {
-          new Schema({
-            Guild: interaction.guild.id,
-            Channel: interaction.channel.id,
-          }).save();
-          interaction.followUp({ content: "✅ ChatBot System Enabled" });
-        }
-      });
-    } else if (choice.toLowerCase() === "disable") {
-      Schema.findOne({ Guild: interaction.guild.id }, async (err, data) => {
-        if (!data)
-          interaction.followUp({ content: "ChatBot System was never enabled" });
-        data.delete();
-      });
-      interaction.followUp({ content: "❌ ChatBot System Disabled " });
+    const key = { Guild: interaction.guildId };
+    if (interaction.options.getString("choice") === "enable") {
+      await Schema.updateOne(key, { $set: { Channel: interaction.channelId } }, { upsert: true });
+      return interaction.followUp("✅ ChatBot System Enabled in this channel. Start a message with `draw` to get a picture.");
     }
+    const { deletedCount } = await Schema.deleteMany(key);
+    return interaction.followUp(deletedCount ? "❌ ChatBot System Disabled" : "ChatBot System was never enabled");
   },
 };

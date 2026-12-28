@@ -1,64 +1,38 @@
-const { MessageEmbed } = require("discord.js");
+const { EmbedBuilder } = require("discord.js");
 const ms = require("ms");
+const { problem, notify } = require("../../classes/moderation");
+const { setTimer } = require("../../classes/mutes");
+const { findMember } = require("../../classes/target");
+const { truncate } = require("../../classes/util");
+
 module.exports = {
   name: "tempban",
   description: "Ban someone for a period of time",
+  usage: "<prefix> tempban @user <time> <reason>",
+  permission: "BanMembers",
   async execute(message, args, client) {
-    const reason = args.splice(2).join(" ");
-    const tbuser = message.mentions.members.first();
-    const regex = args.splice(1).join(" ");
+    const member = await findMember(message, args[0]);
+    if (!member) return message.channel.send("You need to specify a user ``@user``");
+    const error = problem(message.member, member, "ban");
+    if (error) return message.channel.send(error);
+    const duration = args[1] ? ms(args[1]) : undefined;
+    if (!(duration > 0)) return message.channel.send("Please give a time after the user, such as 1h or 7d");
+    const reason = args.slice(2).join(" ");
+    if (!reason) return message.channel.send("You need to give a reason!");
 
-    if (!message.member.permissions.has("BAN_MEMBERS")) {
-      return message.channel.send({content:"You don't have permissions to ban this person!"});
-    }
-    if (!message.guild.me.permissions.has("BAN_MEMBERS")) {
-      return message.channel.send({content:"I dont have permissions to ban someone"});
-    }
-    if (tbuser === message.guild.me) {
-      return message.channel.send({content:"Cannot Ban Me"});
-    }
-    if (!tbuser) {
-      return message.channel.send({content:"You need to specify a user ``@user``"});
-    }
-    if (tbuser.id == message.author.id) {
-      return message.channel.send({content:"Cannot ban yourself"});
-    }
-    if (
-      tbuser.roles.highest.position >= message.member.roles.highest.position
-    ) {
-      return "You cant ban that person\nreason: Highest perms or roles";
-    }
-
-    if (tbuser.id == message.guild.owner.id) {
-      return message.channel.send({content:"You cant ban the server owner"});
-    }
-
-    if (!reason) {
-      return message.channel.send({content:"You need to give a reason!"});
-    }
-    const tbuembed = new MessageEmbed()
-      .setTitle("You have been banned!")
-      .setColor("#854ae3")
-      .addField("Reason:", reason)
-      .addField("Time (s)", regex)
-      .addField("Moderator:", message.author.username);
-    tbuser.send({embeds:[tbuembed]});
-    const tbembed = new MessageEmbed()
-      .setTitle("Action: Tempban")
-      .addField("User:", tbuser)
-      .setAuthor(`${message.author.username}`)
-      .setColor("#854ae3")
-      .addField("Reason:", reason)
-      .addField("Time (s)", regex)
-      .addField("Moderator:", message.author.username);
-    message.channel.send({embeds:[tbembed]});
-    tbuser.ban()
-    setTimeout(() => {
-      message.guild.members.unban(tbuser.id);
-      message.channel.send({content:
-        `${tbuser} has been unbanned after the tempban of ${regex}`
-      });
-    }, ms(regex));
-    return undefined;
+    const embed = (title) =>
+      new EmbedBuilder()
+        .setTitle(title)
+        .setColor("#854ae3")
+        .addFields(
+          { name: "User:", value: member.user.username },
+          { name: "Reason:", value: truncate(reason, 1024) },
+          { name: "Time", value: ms(duration, { long: true }) },
+          { name: "Moderator:", value: message.author.username }
+        );
+    await notify(member, { embeds: [embed(`You have been banned from ${truncate(message.guild.name, 200)}!`)] });
+    await member.ban({ reason });
+    await setTimer(member, message.channel.id, "unban", duration);
+    await message.channel.send({ embeds: [embed("Action: Tempban")] });
   },
 };

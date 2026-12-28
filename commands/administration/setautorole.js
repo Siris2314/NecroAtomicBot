@@ -1,89 +1,37 @@
-const Discord = require('discord.js');
-const Schema = require('../../schemas/autorole');
+const { EmbedBuilder } = require("discord.js");
+const Schema = require("../../schemas/autorole");
+const { roleProblem } = require("../../classes/target");
 
 module.exports = {
-    name:'setautorole',
-    description:'Sets a system to give role when a user joins',
-
-    async execute(message,args,client){
-
-        const role = message.mentions.roles.first()
-        const option = args[1];
-        if(!message.member.permissions.has('ADMINSTRATOR')) return message.channel.send({content:'Perms Denied'})
-
-        if(!role){
-            const error = new Discord.MessageEmbed()
-                .setTitle(':x: Set Role Error')
-                .setDescription('Failed to Mention a Role')
-                .setTimestamp()
-        }
-        if(!message.guild.roles.cache.get(role.id)){
-            const error = new Discord.MessageEmbed()
-            .setTitle(':x: Set Role Error')
-            .setDescription('Role Does Not Exist')
-            .setTimestamp()
-        }
-        if(!option){
-            const embed = new Discord.MessageEmbed()
-            .setTitle("Options for auto-role system")
-            .setDescription("`<prefix> autorole enable` To enable the auto-role system\n`<prefix> autorole disable` To disable the auto-role system")
-            .setColor('RED')
-            return message.channel.send({embeds:[embed]})
-        }
-
-     if(option.toLowerCase() === 'enable'){
-
-        Schema.findOne({Guild:message.guild.id}, async(err,data) =>{
-
-            if(data) data.Delete();
-
-            new Schema({
-                Guild:message.guild.id,
-                Role: role.id
-            }).save()
-
-
-            
-
-        })
-
-
-        const embed = new Discord.MessageEmbed()
-        .setTitle(":white_check_mark: Enabled Autorole System")
-        .setColor('GREEN')
-        .setDescription(`${message.author.tag} has enabled the autorole system!`)
-        .setTimestamp()
-        return message.channel.send(embed)
-    } else if(option.toLowerCase() === 'disable'){
-        Schema.findOne({Guild:message.guild.id}, async(err,data) =>{
-
-            if(!data) return message.channel.send({content:'Autorole was never enabled in this server'});
-
-            data.Delete()
-
-
-        })
-        const embed = new Discord.MessageEmbed()
-        .setTitle(":white_check_mark: Disabled Autorole System")
-        .setColor('RED')
-        .setDescription(`${message.author.tag} has disabled the autorole system!`)
-        .setTimestamp()
-        return message.channel.send({embeds:[embed]})
-
-
-
+  name: "setautorole",
+  description: "Sets a system to give role when a user joins",
+  usage: "<prefix> setautorole @role enable, or <prefix> setautorole disable",
+  permission: "Administrator",
+  async execute(message, args, client) {
+    const key = { Guild: message.guild.id };
+    const option = args.find((arg) => /^(enable|disable)$/i.test(arg))?.toLowerCase();
+    const embed = new EmbedBuilder().setTimestamp().setColor("Red");
+    if (option === "enable") {
+      const role = message.mentions.roles.first();
+      const error = roleProblem(message.member, role);
+      if (error) {
+        embed.setTitle(":x: Set Role Error").setDescription(error);
+      } else {
+        await Schema.updateOne(key, { $set: { Role: role.id } }, { upsert: true });
+        embed
+          .setTitle(":white_check_mark: Enabled Autorole System")
+          .setColor("Green")
+          .setDescription(`${message.author.tag} has enabled the autorole system! New members get ${role}`);
+      }
+    } else if (option === "disable") {
+      const { deletedCount } = await Schema.deleteMany(key);
+      if (!deletedCount) return message.channel.send("Autorole was never enabled in this server");
+      embed.setTitle(":white_check_mark: Disabled Autorole System").setDescription(`${message.author.tag} has disabled the autorole system!`);
+    } else {
+      embed
+        .setTitle("Options for auto-role system")
+        .setDescription("`<prefix> setautorole @role enable` To enable the auto-role system\n`<prefix> setautorole disable` To disable the auto-role system");
     }
-    else{
-        const embed = new Discord.MessageEmbed()
-        .setTitle(":white_check_mark: Not a valid")
-        .setColor('RED')
-        .setDescription('Not a valid option, please use either <prefix> setautorole enable to enable this system or <prefix> setautrole disabled to disable this system')
-        .setTimestamp()
-        return message.channel.send({embeds:[embed]})
-
-
-    }
-
-
-    }
-}
+    await message.channel.send({ embeds: [embed] });
+  },
+};

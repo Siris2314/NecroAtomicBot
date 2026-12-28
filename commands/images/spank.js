@@ -1,17 +1,14 @@
-const canva = require("canvacord");
-const Discord = require("discord.js");
+const { Canvas } = require("canvacord");
+const { avatarFile } = require("../../classes/canvas");
 
 module.exports = {
-    name: "spank",
-    description: "Make a picture spanked",
-
-    async execute(message, args) {
-        let avatar = message.author.displayAvatarURL({ dynamic: false, format: "png" });
-        let avatar1 = message.mentions.users.first()
-        avatar1pic = avatar1.displayAvatarURL({ format: "png" });
-        let image = await canva.Canvas.spank(avatar, avatar1pic);
-        let spank = new Discord.MessageAttachment(image, "spank.png");
-
-        message.channel.send({files: [spank]});
-    },
+  name: "spank",
+  description: "Make a picture spanked",
+  usage: "<@user>",
+  async execute(message) {
+    const target = message.mentions.users.first();
+    if (!target) return message.channel.send("Please mention the user to spank");
+    const image = await Canvas.spank(await avatarFile(message.author), await avatarFile(target));
+    return message.channel.send({ files: [{ attachment: image, name: "spank.png" }] });
+  },
 };

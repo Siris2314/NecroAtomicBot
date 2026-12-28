@@ -1,92 +1,107 @@
-const { MessageEmbed, MessageActionRow, MessageButton }  = require('discord.js')
-const { Aki } = require('aki-api')
+// Plays Akinator through its website, which is the only interface there is.
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require("discord.js");
+const { getJSON, getText } = require("./http");
+const { decode } = require("./lookup");
+const { truncate } = require("./util");
 
-const emojis = ['👍', '👎', '❔', '🤔', '🙄', '❌']
-
+const EMOJIS = ["👍", "👎", "❔", "🤔", "🙄"];
+const ANSWER_IDS = ["a_yes", "a_no", "a_dont_know", "a_probably", "a_probaly_not"]; // the typo is theirs
+const MAX_STEPS = 79;
 
 class Akinator {
-    constructor(region = 'en') {
-        this.api = new Aki({ region })
+  constructor(region = "en") {
+    this.url = `https://${region}.akinator.com`;
+    this.step = 0;
+    this.progress = "0.00000";
+    this.question = "";
+    this.answers = [];
+    this.guess = null;
+    this.rejected = "";
+    this.gaveUp = false;
+  }
+
+  get ended() { return Boolean(this.guess) || this.gaveUp; }
+
+  form(values = {}) {
+    return new URLSearchParams({ step: String(this.step), progression: this.progress, sid: "1", cm: "false", ...this.keys, ...values });
+  }
+
+  async start() {
+    const page = await getText(`${this.url}/game`, { method: "POST", body: new URLSearchParams({ sid: "1", cm: "false" }) });
+    const find = (pattern) => {
+      const match = page.match(pattern)?.[1];
+      if (!match) throw new Error("Akinator changed its website");
+      return match;
+    };
+    this.question = decode(find(/id="question-label">([\s\S]+?)<\/p>/));
+    this.keys = { session: find(/session: '(.+?)'/), signature: find(/signature: '(.+?)'/) };
+    this.answers = ANSWER_IDS.map((id) => decode(find(new RegExp(`id="${id}"[^>]*>([\\s\\S]+?)</a>`))));
+  }
+
+  read(result) {
+    if (result.id_base_proposition) {
+      this.guess = {
+        name: decode(result.name_proposition), description: decode(result.description_proposition ?? ""), image: result.photo,
+      };
+      this.guessId = result.id_base_proposition;
+      return;
     }
-
-    get answers() {
-        return this.api.answers
+    if (!result.question) {
+      this.gaveUp = true; // no more questions
+      return;
     }
+    this.step = Number(result.step);
+    this.progress = String(result.progression);
+    this.question = decode(result.question);
+  }
 
-    get question() {
-        return this.api.question
+  async answer(index) {
+    if (this.step >= MAX_STEPS) {
+      this.gaveUp = true;
+      return;
     }
+    const body = this.form({ answer: String(index), step_last_proposition: this.rejected });
+    this.read(await getJSON(`${this.url}/answer`, { method: "POST", body }));
+  }
 
-    get score() {
-        return this.api.currentStep
+  /** The guess was wrong: go on with more questions. */
+  async reject() {
+    this.rejected = String(this.step);
+    this.guess = null;
+    this.read(await getJSON(`${this.url}/exclude`, { method: "POST", body: this.form({ forward_answer: "1" }) }));
+  }
+
+  get embed() {
+    const embed = new EmbedBuilder().setColor("Random");
+    if (this.gaveUp) return embed.setTitle("You win! I do not know your character.");
+    if (!this.guess) {
+      return embed.setTitle(truncate(`${this.step + 1}. ${this.question}`, 256)).setFooter({ text: "You have 60 seconds to answer." });
     }
+    return embed
+      .setTitle("Is this your character?")
+      .setDescription(`**${this.guess.name}**\n${this.guess.description}`)
+      .setImage(/^https?:/.test(this.guess.image) ? this.guess.image : null);
+  }
 
-    get ended() {
-        return this.api.progress >= 70 || this.api.currentStep >= 78
+  get buttons() {
+    if (this.gaveUp) return [];
+    const row = new ActionRowBuilder();
+    if (this.guess) {
+      return [
+        row.addComponents(
+          new ButtonBuilder().setCustomId("akinator:right").setLabel("Yes").setEmoji("✅").setStyle(ButtonStyle.Success),
+          new ButtonBuilder().setCustomId("akinator:wrong").setLabel("No, keep asking").setEmoji("❌").setStyle(ButtonStyle.Danger)
+        ),
+      ];
     }
-
-    async start() {
-        await this.api.start()
-    }
-
-    async stop() {
-        await this.api.win()
-    }
-
-    async ask(channel, filter) {
-        const collector = channel.createMessageComponentCollector({ filter, time: 30_000 })
-        return new Promise((resolve, reject) => {
-            collector
-                .on('collect', async ctx => {
-                    await ctx.deferUpdate()
-
-                    const answer = Number(ctx.customId)
-
-                    await this.api.step(answer)
-
-                    collector.stop()
-                })
-                .on('end', (_, reason) => {
-                    if (reason === 'time') {
-                        reject()
-                    } else {
-                        resolve()
-                    }
-                })
-        })
-    }
-
-    get embed() {
-        if (this.ended) {
-            const someone = this.answers[0]
-            return new MessageEmbed()
-                .setTitle('Is this your character?')
-                .setDescription(`**${someone.name}**\n${someone.description}\nRanking as **#${someone.ranking}**`)
-                .setImage(someone.absolute_picture_path)
-                .setColor('RANDOM')
-        }
-
-        return new MessageEmbed()
-            .setTitle(`${this.score + 1}. ${this.question}`)
-            .setColor('RANDOM')
-            .setFooter({ text: 'You have 30 seconds to answer.' })
-    }
-
-    get component() {
-        const row = new MessageActionRow()
-
-        const buttons = this.answers.map((answer, index) => {
-            return new MessageButton()
-                .setEmoji(emojis[index])
-                .setLabel(answer)
-                .setStyle('PRIMARY')
-                .setCustomId(index.toString())
-        })
-
-        row.addComponents(buttons)
-
-        return row
-    }
+    return [
+      row.addComponents(
+        this.answers.map((answer, i) =>
+          new ButtonBuilder().setCustomId(`akinator:${i}`).setLabel(truncate(answer, 80)).setEmoji(EMOJIS[i]).setStyle(ButtonStyle.Primary)
+        )
+      ),
+    ];
+  }
 }
 
-module.exports = Akinator
+module.exports = Akinator;

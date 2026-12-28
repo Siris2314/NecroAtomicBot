@@ -1,46 +1,35 @@
-const { Client, Message, MessageEmbed } = require('discord.js');
-const Discord = require("discord.js");
-require("dotenv").config();
-const ownerid = process.env.ownerid;
+const { inspect } = require("node:util");
+const { EmbedBuilder } = require("discord.js");
+const { isOwner, truncate } = require("../../classes/util");
+
 module.exports = {
-	name: 'eval',
-	description: 'Eval Command',
-	async execute(message, args,client){
-		if(message.author.id != ownerid){
-            
-            message.channel.send(`Owner Only Command`)
-        }
-
-        const embed = new MessageEmbed()
-        .setTitle('Evaluating...')
-    const msg = await message.channel.send({embeds: [embed]});
+  name: "eval",
+  description: "Eval Command(Owner Only)",
+  usage: "<code>",
+  async execute(message, args, client) {
+    if (!isOwner(message.author.id)) return message.channel.send("Owner Only Command");
+    const code = args.join(" ").replace(/^```(js|javascript)?|```$/g, "");
+    if (!code.trim()) return message.channel.send("Please provide code to run");
+    let title = "Output: ";
+    let output;
     try {
-        const data = eval(args.join(' ').replace(/```/g, ''));
-        const embed = new MessageEmbed()
-            .setTitle('Output: ')
-            .setDescription(await data)
-        await msg.edit(embed)
-        await msg.react('✅')
-        await msg.react('❌')
-        const filter = (reaction, user) => (reaction.emoji.name === '❌' || reaction.emoji.name === '✅') && (user.id === message.author.id);
-        msg.awaitReactions(filter, { max: 1 })
-            .then((collected) => {
-                collected.map((emoji) => {
-                    switch (emoji._emoji.name) {
-                        case '✅':
-                            msg.reactions.removeAll();
-                            break;
-                        case '❌':
-                            msg.delete()
-                            break;
-                    }
-                })
-            })
-    } catch (e) {
-        const embed = new MessageEmbed()
-            .setTitle('An Error has occured')
-        return await msg.edit(embed);
-
+      const result = await eval(code);
+      output = typeof result === "string" ? result : inspect(result, { depth: 1 });
+    } catch (error) {
+      title = "An Error has occured";
+      output = String(error);
     }
-	}
-}
+    // The keys in the settings must never end up in a channel.
+    for (const secret of [client.token, process.env.mongoPath]) if (secret) output = output.replaceAll(secret, "[hidden]");
+    const answer = await message.channel.send({
+      embeds: [new EmbedBuilder().setTitle(title).setDescription(`\`\`\`js\n${truncate(output.replaceAll("```", "'''"), 4000)}\n\`\`\``)],
+    });
+    await answer.react("✅");
+    await answer.react("❌");
+    const reactions = await answer.awaitReactions({
+      filter: (reaction, user) => ["✅", "❌"].includes(reaction.emoji.name) && user.id === message.author.id, max: 1, time: 5 * 60_000,
+    });
+    if (reactions.has("❌")) return answer.delete();
+    return answer.reactions.removeAll().catch(() => {});
+  },
+};

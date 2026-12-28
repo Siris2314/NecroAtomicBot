@@ -1,14 +1,10 @@
-const Schema = require('../../schemas/count')
-module.exports = {
-    name:'count',
-    description:'Check the next Count',
+const Count = require("../../schemas/count");
 
-    async execute(message, args, client){
-        if(!message.member.permissions.has('SEND_MESSAGES')) return message.channel.send({content:'Invalid Perms'})
-        Schema.findOne({Guild:message.guild.id}, async(err, data) => {
-            if(data) {
-               return message.reply({content:`Next Count In <#${data.Channel}> is ${data.Count + 1}`})
-            }
-        })
-    }
-}
+module.exports = {
+  name: "count",
+  description: "Check the next Count",
+  async execute(message) {
+    const data = await Count.findOne({ Guild: message.guild.id }).lean();
+    return message.reply(data ? `Next Count In <#${data.Channel}> is ${data.Count + 1}` : "There is no counting channel in this server");
+  },
+};

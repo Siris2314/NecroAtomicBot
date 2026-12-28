@@ -1,69 +1,29 @@
-const { CommandInteraction, Client, MessageEmbed} = require("discord.js")
-const Schema = require('../../schemas/boostsystem')
+const { ApplicationCommandOptionType, ChannelType } = require("discord.js");
+const Schema = require("../../schemas/boostsystem");
+const { toggle } = require("../../classes/options");
+
 module.exports = {
-    name:'boostdetector',
-    description:'Boost Detection System',
-    options:[
-        {
-            name:'channel',
-            description:'Channel to send the boost detection message to',
-            type:'CHANNEL',
-            required:true
-        },
-        
-        {
-            name: "choice",
-            description: "Enable/Disable Starboard System",
-            type: "STRING",
-            required: true,
-            choices: [
-              {
-                name: "enable",
-                value: "enable",
-              },
-              {
-                name: "disable",
-                value: "disable",
-              },
-            ],
-          },
-    ],
-
-    run: async (client, interaction) => {
-
-        let args = interaction.options.data;
-        let choice = args[1]?.value;
-        const channel = interaction.options.getChannel('channel')
-
-        if(choice == "enable"){
-            await Schema.findOne({Server: interaction.guild.id}, async (err, data) => {
-                if(data){
-                    interaction.followUp(`Boost Detection System is already enabled in ${data.Channel}`)
-                }
-                else{
-                    new Schema({
-                        Server: interaction.guild.id,
-                        Channel:channel.id
-                    }).save()
-
-                    interaction.followUp(`Boost Detection System has been enabled in ${channel}`)
-                }
-
-
-            })
-
-        }
-        else if(choice == "disable"){
-            await Schema.findOne({Server:interaction.guild.id}, async (err, data)=>{
-                if(data){
-                    data.delete()
-                    interaction.followUp(`Boost Detection System has been disabled in ${data.Channel}`)
-                }
-                else{
-                    interaction.followUp(`Boost Detection System is already disabled`)
-                }
-            })
-        }
-
+  name: "boostdetector",
+  description: "Boost Detection System",
+  permission: "Administrator",
+  options: [
+    {
+      name: "channel",
+      description: "Channel to send the boost detection message to",
+      type: ApplicationCommandOptionType.Channel,
+      channelTypes: [ChannelType.GuildText, ChannelType.GuildAnnouncement],
+      required: true,
+    },
+    toggle("Enable/Disable Boost Detection System"),
+  ],
+  run: async (client, interaction) => {
+    const key = { Server: interaction.guildId };
+    const channel = interaction.options.getChannel("channel");
+    if (interaction.options.getString("choice") === "enable") {
+      await Schema.updateOne(key, { $set: { Channel: channel.id } }, { upsert: true });
+      return interaction.followUp(`Boost Detection System has been enabled in ${channel}`);
     }
-}
+    const { deletedCount } = await Schema.deleteMany(key);
+    return interaction.followUp(`Boost Detection System ${deletedCount ? "has been" : "is already"} disabled`);
+  },
+};

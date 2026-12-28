@@ -1,34 +1,20 @@
-const {Client, Message, MessageEmbed}  = require('discord.js');
-const ms = require('ms')
+const ms = require("ms");
+
+const MAX_SLOWMODE = 6 * 60 * 60_000;
+
 module.exports = {
-  name: 'slowmode',
-  description: 'enables slowmode in a channel',
-
-  async execute(message, args, client){
-
-    if(!message.member.permissions.has('MANAGE_CHANNELS')) return message.channel.send({content:'Perms Denied'})
-    if(!args[0]){
-      message.channel.setRateLimitPerUser(0);
-      return message.channel.send({content:'Slowmode has been removed'})
+  name: "slowmode",
+  description: "enables slowmode in a channel",
+  permission: "ManageChannels",
+  async execute(message, args, client) {
+    const milliseconds = args[0] ? ms(args[0]) : 0;
+    if (milliseconds === 0) {
+      await message.channel.setRateLimitPerUser(0);
+      return message.channel.send("Slowmode has been removed");
     }
-
-    const raw = args[0]
-    const milliseconds = ms(raw)
-
-    if(isNaN(milliseconds)) return message.channel.send({content:'Not a valid time'}) 
-
-    if(milliseconds < 1000) return message.channel.send({content:'Min slowmode is 1 second'})
-
-    message.channel.setRateLimitPerUser(milliseconds / 1000)
-
-    message.channel.send({content:
-      `The slowmode for this channel has been set to ${ms(milliseconds, {
-        long: true,
-      })}`
-    });
-
-
-    
-    
-  }
-}
+    if (!milliseconds) return message.channel.send("Not a valid time, try 10s or 5m");
+    if (milliseconds < 1000 || milliseconds > MAX_SLOWMODE) return message.channel.send("Slowmode has to be between 1 second and 6 hours");
+    await message.channel.setRateLimitPerUser(Math.round(milliseconds / 1000));
+    return message.channel.send(`The slowmode for this channel has been set to ${ms(milliseconds, { long: true })}`);
+  },
+};

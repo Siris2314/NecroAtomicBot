@@ -1,43 +1,33 @@
-const { CommandInteraction, Client, MessageEmbed } = require("discord.js");
+const { ApplicationCommandOptionType } = require("discord.js");
+const { purge } = require("../../classes/purge");
+const { truncate } = require("../../classes/util");
 
 module.exports = {
   name: "advpurge",
   description: "Advance Purge With User Number Deleted Messages",
-  permission: "ADMINISTRATOR",
+  permission: "Administrator",
   options: [
     {
       name: "messages",
       description: "Enter a number of messages to clear(up to 300 messages)",
-      type: "NUMBER",
+      type: ApplicationCommandOptionType.Integer,
+      minValue: 1,
+      maxValue: 300,
       required: true,
     },
   ],
-
   run: async (client, interaction) => {
-    let messages = interaction.options.getNumber("messages");
-
-    if (messages > 100) {
-      messages = messages - 100;
+    const { channel } = interaction;
+    const deleted = await purge(channel, interaction.options.getInteger("messages"), { before: interaction.id });
+    const counts = new Map();
+    for (const message of deleted) {
+      const name = message.author?.username ?? "Unknown";
+      counts.set(name, (counts.get(name) ?? 0) + 1);
     }
-
-    const fetch = await interaction.channel.messages.fetch({ limit: messages });
-    const deletedMessages = await interaction.channel.bulkDelete(fetch, true);
-
-    const results = {};
-    for (const [, deleted] of deletedMessages) {
-      const user = `${deleted.author.username}#${deleted.author.discriminator}`;
-      if (!results[user]) results[user] = 0;
-      if (deleted.author.bot) results[user] = 0;
-      results[user]++;
-    }
-
-    const userMessageMap = Object.entries(results);
-
-    const finalResult = `${deletedMessages.size} message${
-      deletedMessages.size > 1 ? "s" : ""
-    } were removed!\n\n${userMessageMap
-      .map(([user, messages]) => `**${user}** : ${messages}`)
-      .join("\n")}`;
-    await interaction.channel.send({ content: finalResult });
+    const lines = [...counts].map(([name, count]) => `**${name}** : ${count}`);
+    await interaction.followUp({
+      content: truncate(`${deleted.length} message${deleted.length === 1 ? " was" : "s were"} removed!\n\n${lines.join("\n")}`, 2000),
+      allowedMentions: { parse: [] },
+    });
   },
 };

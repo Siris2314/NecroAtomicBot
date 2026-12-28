@@ -1,29 +1,18 @@
-const {CommandInteraction, Client, MessageEmbed} = require('discord.js');
+const { requireQueue } = require("../../classes/music/helpers");
 
 module.exports = {
-    name:'removedupes',
-    description:'Removes Duplicate Songs From a Queue',
-    run:async (client, interaction) => {
-
-        const queue = client.player.getQueue(interaction.guild.id);
-        if(!queue){
-            return interaction.followUp({content:'Music Bot is currently not playing'})
-        }
-        if(queue.songs.length == 1){
-            return interaction.followUp({content:'Cannot remove dupes from a 1 song queue'})
-        }
-
-        const uniquesongs = []
-
-        queue.songs.filter((song, i) => uniques.inludes(song.url) ? false : (uniques.push(song.url), true))
-
-        queue.songs = uniquesongs
-
-        return interaction.followUp({content:'Removed Duplicates from your queue'})
-
-
-
-
-
-    }
-}
+  name: "removedupes",
+  description: "Removes Duplicate Songs From a Queue",
+  run: async (client, interaction) => {
+    const queue = await requireQueue(client, interaction);
+    if (!queue) return;
+    if (queue.songs.length === 1) return interaction.followUp("Cannot remove dupes from a 1 song queue");
+    const before = queue.songs.length;
+    const seen = new Set();
+    queue.songs = queue.songs.filter((song) => {
+      const key = song.url ?? song.name;
+      return !seen.has(key) && seen.add(key);
+    });
+    await interaction.followUp(`Removed ${before - queue.songs.length} duplicate songs from your queue`);
+  },
+};

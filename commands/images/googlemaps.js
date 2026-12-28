@@ -1,30 +1,75 @@
-const Discord = require("discord.js");
-const fetch = require("node-fetch");
+const { EmbedBuilder } = require("discord.js");
+const { createCanvas, font, loadImage, toPNG } = require("../../classes/canvas");
+const { getBuffer, getJSON } = require("../../classes/http");
+const { truncate } = require("../../classes/util");
+
+const TILE = 256;
+const WIDTH = 900;
+const HEIGHT = 500;
+// OpenStreetMap asks programs to say what they are.
+const headers = { "User-Agent": "discord-map-command/1.0" };
+
+/** Puts the map tiles around a place together and marks the place. */
+async function drawMap(latitude, longitude, zoom) {
+  const size = TILE * 2 ** zoom;
+  const radians = (latitude * Math.PI) / 180;
+  const left = ((longitude + 180) / 360) * size - WIDTH / 2;
+  const top = ((1 - Math.asinh(Math.tan(radians)) / Math.PI) / 2) * size - HEIGHT / 2;
+
+  const canvas = createCanvas(WIDTH, HEIGHT);
+  const ctx = canvas.getContext("2d");
+  const tiles = [];
+  for (let x = Math.floor(left / TILE); x * TILE < left + WIDTH; x++) {
+    for (let y = Math.max(0, Math.floor(top / TILE)); y * TILE < top + HEIGHT && y < 2 ** zoom; y++) tiles.push([x, y]);
+  }
+  await Promise.all(
+    tiles.map(async ([x, y]) => {
+      const column = ((x % 2 ** zoom) + 2 ** zoom) % 2 ** zoom;
+      const image = await loadImage(await getBuffer(`https://tile.openstreetmap.org/${zoom}/${column}/${y}.png`, { headers }));
+      ctx.drawImage(image, Math.round(x * TILE - left), Math.round(y * TILE - top));
+    })
+  );
+
+  ctx.translate(WIDTH / 2, HEIGHT / 2);
+  ctx.fillStyle = "#ea4335";
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, -32, 16, Math.PI * 0.85, Math.PI * 0.15);
+  ctx.lineTo(0, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.resetTransform();
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
+  ctx.fillRect(WIDTH - 235, HEIGHT - 24, 235, 24);
+  ctx.fillStyle = "#333333";
+  ctx.font = font(14);
+  ctx.fillText("© OpenStreetMap contributors", WIDTH - 225, HEIGHT - 7);
+  return toPNG(canvas);
+}
 
 module.exports = {
-  name: 'googlemaps',
-  description:'Returns map of a location provided',
-
-
-  async execute(message, args,client) {
-   
-   const sit = args.join("_")
-  if (!args.length) return message.channel.send("Provide a valid location")
-    const site = `https://maps.google.com/?q=${args.join("+")}`
-    try {
-      const msg = await message.channel.send('**Please wait...** This may take up to 10 seconds.')
-          msg.delete({ timeout: 5000 })
-      const { body } = await fetch(
-        `https://image.thum.io/get/width/1920/crop/675/noanimate/${site}`
-      );
-  let att = new Discord.MessageAttachment(body, `${sit}.png`)
-      return  message.channel.send({files: [att]});
-  
-    } catch (err) {
-      
-      return message
-        .reply(`Oh no, an error occurred: \`${err.message}\`. Try again later!`)
-        
-    };
-    }
-  }
+  name: "googlemaps",
+  description: "Returns map of a location provided",
+  usage: "<location>",
+  async execute(message, args) {
+    const q = args.join(" ");
+    if (!q) return message.channel.send("Provide a valid location");
+    await message.channel.sendTyping();
+    const [place] = await getJSON("https://nominatim.openstreetmap.org/search", { query: { q, format: "jsonv2", limit: 1 }, headers });
+    if (!place) return message.channel.send("I could not find that place");
+    const [south, north, west, east] = place.boundingbox.map(Number);
+    const zoom = Math.max(2, Math.min(17, Math.floor(Math.log2(360 / Math.max((north - south) * 1.8, east - west, 0.001))) + 1));
+    return message.channel.send({
+      embeds: [
+        new EmbedBuilder()
+          .setTitle(truncate(place.display_name, 256))
+          .setURL(`https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: q })}`)
+          .setImage("attachment://map.png"),
+      ],
+      files: [{ attachment: await drawMap(Number(place.lat), Number(place.lon), zoom), name: "map.png" }],
+    });
+  },
+};

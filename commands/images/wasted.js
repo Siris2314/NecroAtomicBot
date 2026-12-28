@@ -1,16 +1,12 @@
-const canva = require("canvacord");
-const Discord = require("discord.js");
+const { Canvas } = require("canvacord");
+const { avatarFile } = require("../../classes/canvas");
 
 module.exports = {
-    name: "wasted",
-    description: "Make a picture wasted",
-
-    async execute(message, args) {
-        let avatar = message.author.displayAvatarURL({ dynamic: false, format: "png" });
-
-        let image = await canva.Canvas.wasted(avatar);
-        let wasted = new Discord.MessageAttachment(image, "wasted.png");
-
-        message.channel.send({files: [wasted]});
-    },
+  name: "wasted",
+  description: "Make a picture wasted",
+  usage: "[@user]",
+  async execute(message) {
+    const user = message.mentions.users.first() ?? message.author;
+    await message.channel.send({ files: [{ attachment: await Canvas.wasted(await avatarFile(user)), name: "wasted.png" }] });
+  },
 };

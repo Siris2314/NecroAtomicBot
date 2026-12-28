@@ -1,52 +1,33 @@
-const {MessageEmbed, Client, CommandInteraction } = require("discord.js");
-const toHex = require('colornames')
+const { EmbedBuilder, ApplicationCommandOptionType } = require("discord.js");
+const { parseColor } = require("../../classes/util");
+
 module.exports = {
     name:'createrole',
     description:'Create a Role',
-    permission:'MANAGE_ROLES',
+    permission:"ManageRoles",
     options:[
         {
             name:'name',
             description:'The name of the role',
-            type:'STRING',
+            type:ApplicationCommandOptionType.String,
             required:true
         },
         {
             name:'color',
             description:'The color of the role',
-            type:'STRING',
+            type:ApplicationCommandOptionType.String,
             required:true
         },
         
 
     ],
-
-    run:async(client, interaction) => {
-
-
-        const name = interaction.options.getString('name')
-        const color = interaction.options.getString('color')
-
-        const hex = toHex(color);
-
-        const role = await interaction.guild.roles.create({
-            name: name,
-            color: hex,
-
-        })
-
-
-        const embed = new MessageEmbed()
-            .setTitle('Role Created')
-            .setDescription(`Role ${role.name} created with the color ${role.color}`)
-            .setColor(role.color)
-
-        interaction.followUp({embeds: [embed]})
-        
-
-
-
-
-
-    }
-}
+  run: async (client, interaction) => {
+    const name = interaction.options.getString("name");
+    const color = parseColor(interaction.options.getString("color"));
+    if (!color) return interaction.followUp("I do not know that color. Use a name such as red, or a hex code such as #ff0000.");
+    const role = await interaction.guild.roles.create({ name, colors: { primaryColor: color } });
+    await interaction.followUp({
+      embeds: [new EmbedBuilder().setTitle("Role Created").setDescription(`Role ${role} created with the color ${color}`).setColor(color)],
+    });
+  },
+};

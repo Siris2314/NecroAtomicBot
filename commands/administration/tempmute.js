@@ -1,46 +1,22 @@
-const {Message, MessageEmbed}= require('discord.js')
-const ms = require('ms')
+const ms = require("ms");
+const { problem } = require("../../classes/moderation");
+const { mute } = require("../../classes/mutes");
+const { findMember } = require("../../classes/target");
 
 module.exports = {
-    name : 'tempmute',
-    description: 'mutes users for a certain duration',
-    async execute(message, args, client){
-        if(!message.member.permissions.has('MANAGE_MESSAGES')) return message.channel.send({content:'You do not have permissions to use this command'})
-        const Member = message.mentions.members.first() || message.guild.members.cache.get(args[0])
-        const time = args[1]
-        if(!Member) return message.channel.send({content:'Member is not found.'})
-        if(!time) return message.channel.send({content:'Please specify a time'})
-        const role = message.guild.roles.cache.find(role => role.name.toLowerCase() === 'muted')
-        if(!role) {
-            try {
-                message.channel.send({content:'Muted role is not found, attempting to create muted role.'})
-
-                let muterole = await message.guild.roles.create({
-                    data : {
-                        name : 'muted',
-                        permissions: []
-                    }
-                });
-                message.guild.channels.cache.filter(c => c.type === 'text').forEach(async (channel, id) => {
-                    await channel.createOverwrite(muterole, {
-                        SEND_MESSAGES: false,
-                        ADD_REACTIONS: false
-                    })
-                });
-                message.channel.send({content:'Muted role has sucessfully been created.'})
-            } catch (error) {
-                console.log(error)
-            }
-        };
-        let role2 = message.guild.roles.cache.find(r => r.name.toLowerCase() === 'muted')
-        if(Member.roles.cache.has(role2.id)) return message.channel.send({content:`${Member.displayName} has already been muted.`})
-        await Member.roles.add(role2)
-        message.channel.send({content:`${Member.displayName} is now muted for ${(time)}`})
-
-        setTimeout(async () =>{
-
-            await Member.roles.remove(role2)
-            message.channel.send({content:`${Member.displayName} is now unmuted`})
-        }, ms(time))
-    }
-}
+  name: "tempmute",
+  description: "mutes users for a certain duration",
+  usage: "<prefix> tempmute @user <time>",
+  permission: "ManageMessages",
+  async execute(message, args, client) {
+    const member = await findMember(message, args[0]);
+    const error = problem(message.member, member, "mute");
+    if (error) return message.channel.send(error);
+    const duration = args[1] ? ms(args[1]) : undefined;
+    if (!(duration > 0)) return message.channel.send("Please specify a time, such as 10m or 1h");
+    const done = await mute(member, { duration, channelId: message.channel.id });
+    await message.channel.send(
+      done ? `${member.displayName} is now muted for ${ms(duration, { long: true })}` : `${member.displayName} has already been muted.`
+    );
+  },
+};

@@ -1,198 +1,77 @@
-const { MessageEmbed } = require("discord.js");
-const { readdirSync } = require("fs");
-require("dotenv").config();
-const schema = require("../schemas/Guild");
-const token = process.env.token;
-let prefix = process.env.prefix;
-const reactionMenu = require("discordv13-pagination")
-const image = `https://cdn.discordapp.com/attachments/867151384703795241/867465639262027776/bot_long_banner.png`
+const { EmbedBuilder } = require("discord.js");
+const Guild = require("../schemas/Guild");
+const { asset } = require("../classes/canvas");
+const paginate = require("../classes/paginator");
+const { chunk, truncate } = require("../classes/util");
 
-
+const TITLES = {
+  administration: "⚙ Administration", fun: "🎮 Fun", levels: "📜 Levels", owner: "🔒 Owner",
+  utility: "🛠 Utility", images: ":frame_photo: Images", gameinfo: ":video_game: GameInfo",
+};
 
 module.exports = {
-    name: "help",
-    description: "Shows all available bot commands.",
-    async execute(message, args, client) {
+  name: "help",
+  description: "Shows all available bot commands.",
+  usage: "[category or command]",
+  async execute(message, args, client) {
+    const data = await Guild.findOne({ guildID: message.guild.id }).lean();
+    const prefix = data?.prefix ?? process.env.prefix;
+    const hint = `Use \`${prefix} help\` followed by a command name to get more additional information on a command. For example: \`${prefix} help ban\`.`;
+    const footer = { text: `Requested by ${message.author.tag}`, iconURL: message.author.displayAvatarURL() };
+    const query = args[0]?.toLowerCase();
 
-        if(!message.guild.me.permissions.has('SEND_MESSAGES')){
-            message.channel.send({content:'I must have SEND_MESSAGES command to run this command'})
-            throw `Invalid perms, need SEND_MESSAGES`
-        }
-        await schema.findOne(
-            { guildID: message.guild.id },
-            async (err, data) => {
-                if (!data) {
-                    prefix = process.env.prefix;
-                } else {
-                    prefix = data.prefix;
-                }
-            }
-        );
-        const roleColor =
-            message.guild.me.displayHexColor === "#000000"
-                ? "#ffffff"
-                : message.guild.me.displayHexColor;
-        var commands = {};
-        readdirSync("./commands/").forEach((dir) => {
-            if (dir.indexOf(".") == -1) {
-                commands[dir] = readdirSync(`./commands/${dir}`);
-            }
-        });
-        if (!args[0]) {
-            message.channel.send({embeds:[
-                new MessageEmbed()
-                    .setTitle("📬 Need help? Here are all of my commands(Make Sure to Give the Bot Admin perms to use all features):")
-                    .addFields(
-                        {
-                            name: "⚙ Administration",
-                            value: "```" + prefix + " help administration```",
-                        },
-                        {
-                            name: "🎮 Fun",
-                            value: "```" + prefix + " help fun```",
-                        },
-                        {
-                            name: "📜 Levels",
-                            value: "```" + prefix + " help levels```",
-                        },
-                        {
-                            name: "🔒 Owner",
-                            value: "```" + prefix + " help owner```",
-                        },
-                        {
-                            name: "🛠 Utility",
-                            value: "```" + prefix + " help utility```",
-                        },
-                        {
-                            name: ":frame_photo: Images",
-                            value: "```" + prefix + " help images```",
-                        },
-                        {
-                            name: ":video_game: GameInfo",
-                            value: "```" + prefix + " help gameinfo```",
-                        }
-                    )
-                    .setDescription(
-                        `Use \`${prefix} help\` followed by a command name to get more additional information on a command. For example: \`${prefix} help ban\`.`
-                    )
-                    .setImage(image)
-                    .setColor("#2F3136")
-                    ]});
-        } else {
-            if (commands[args[0]] != undefined) {
-                var temp = [];
-                let categories = [];
-                var counter = 0;
-                readdirSync("./commands/" + args[0]).forEach((dir) => {
-                    temp.push({
-                        name: dir.substring(0, dir.indexOf(".")),
-                        value: "\u200B",
-                        inline: true,
-                    });
-                    counter++;
-                    if (counter == 24) {
-                        counter = 0;
-                        categories.push(temp);
-                        temp = [];
-                    }
-                });
-                categories.push(temp);
-                var  listOfEmbed = [];
-                if (categories.length <= 1) {
-                    const a = new MessageEmbed()
-                        .setTitle("📬 Need help? Here are all of my commands:")
-                        .addFields(temp)
-                        .setDescription(
-                            `Use \`${prefix} help\` followed by a command name to get more additional information on a command. For example: \`${prefix} help ban\`.`
-                        )
-                        .setFooter(
-                            `Requested by ${message.author.tag}`,
-                            message.author.displayAvatarURL({
-                                dynamic: true,
-                            })
-                        )
-                        .setTimestamp()
-                        .setColor("#2F3136")
-                    message.channel.send({embeds:[a]});
-                } else {
-                    for (var i = 0; i < categories.length; i++) {
-                        listOfEmbed.push(
-                            new MessageEmbed()
-                                .setTitle(
-                                    "📬 Need help? Here are all of my commands:"
-                                )
-                                .addFields(categories[i])
-                                .setDescription(
-                                    `Use \`${prefix} help\` followed by a command name to get more additional information on a command. For example: \`${prefix} help ban\`.`
-                                )
-                                .setFooter(
-                                    `Requested by ${message.author.tag}`,
-                                    message.author.displayAvatarURL({
-                                        dynamic: true,
-                                    })
-                                )
-                                .setTimestamp()
-                                .setColor("#2F3136")
-                        );
-                    }
+    if (!query) {
+      return message.channel.send({
+        embeds: [
+          new EmbedBuilder()
+            .setTitle("📬 Need help? Here are all of my commands (make sure to give the bot admin perms to use all features):")
+            .addFields(
+              ...Object.entries(TITLES).map(([category, name]) => ({ name, value: `\`\`\`${prefix} help ${category}\`\`\`` })),
+              { name: "🎵 Music and more", value: "Type `/` to see the slash commands, for example `/play`. `/help` lists all of them." }
+            )
+            .setDescription(hint)
+            .setImage("attachment://banner.png")
+            .setColor("#2F3136"),
+        ],
+        files: [{ attachment: asset("bot_long_banner.png"), name: "banner.png" }],
+      });
+    }
 
-                    reactionMenu(message, listOfEmbed)
-                   
-            
-                }
-            } else {
-                const command =
-                    client.commands.get(args[0].toLowerCase()) ||
-                    client.commands.find(
-                        (c) =>
-                            c.aliases &&
-                            c.aliases.includes(args[0].toLowerCase())
-                    );
+    if (Object.hasOwn(TITLES, query)) {
+      const commands = [...client.commands.values()].filter((command) => command.category === query);
+      const pages = chunk(commands, 15).map((part) =>
+        new EmbedBuilder()
+          .setTitle(TITLES[query])
+          .addFields(part.map((command) => ({ name: command.name, value: truncate(command.description, 100), inline: true })))
+          .setDescription(hint)
+          .setFooter(footer)
+          .setTimestamp()
+          .setColor("#2F3136")
+      );
+      return paginate(message, pages);
+    }
 
-                if (!command) {
-                    const embed = new MessageEmbed()
-                        .setTitle(
-                            `Invalid command! Use \`${prefix}help\` for all of my commands!`
-                        )
-                        .setColor("FF0000");
-                    return message.channel.send({embeds:[embed]});
-                }
-
-                const embed = new MessageEmbed()
-                    .setTitle("Command Details:")
-                    .addField("PREFIX:", `\`${prefix}\``)
-                    .addField(
-                        "COMMAND:",
-                        command.name
-                            ? `\`${command.name}\``
-                            : "No name for this command."
-                    )
-                    .addField(
-                        "ALIASES:",
-                        command.aliases
-                            ? `\`${command.aliases.join("` `")}\``
-                            : "No aliases for this command."
-                    )
-                    .addField(
-                        "USAGE:",
-                        command.usage
-                            ? `\`${prefix}${command.name} ${command.usage}\``
-                            : `\`${prefix} ${command.name}\``
-                    )
-                    .addField(
-                        "DESCRIPTION:",
-                        command.description
-                            ? command.description
-                            : "No description for this command."
-                    )
-                    .setFooter(
-                        `Requested by ${message.author.tag}`,
-                        message.author.displayAvatarURL({ dynamic: true })
-                    )
-                    .setTimestamp()
-                    .setColor("#2F3136")
-                return message.channel.send({embeds:[embed]});
-            }
-        }
-    },
+    const command = client.commands.get(query);
+    if (!command) {
+      return message.channel.send({
+        embeds: [new EmbedBuilder().setTitle(`Invalid command! Use \`${prefix} help\` for all of my commands!`).setColor("#FF0000")],
+      });
+    }
+    return message.channel.send({
+      embeds: [
+        new EmbedBuilder()
+          .setTitle("Command Details:")
+          .addFields(
+            { name: "PREFIX:", value: `\`${prefix}\`` },
+            { name: "COMMAND:", value: `\`${command.name}\`` },
+            { name: "USAGE:", value: `\`${[prefix, command.name, command.usage].filter(Boolean).join(" ")}\`` },
+            { name: "DESCRIPTION:", value: command.description },
+            { name: "PERMISSION:", value: command.permission ? `\`${[command.permission].flat().join(", ")}\`` : "Everyone can use this command." }
+          )
+          .setFooter(footer)
+          .setTimestamp()
+          .setColor("#2F3136"),
+      ],
+    });
+  },
 };

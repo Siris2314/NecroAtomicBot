@@ -1,35 +1,25 @@
-const {MessageEmbed} = require("discord.js")
+const { EmbedBuilder } = require("discord.js");
+const { findMember } = require("../../classes/target");
+
 module.exports = {
   name: "avatar",
-  description:'Returns Avatar of User With and Without Pinging',
-  async execute(message, args,client){
-    const user =
-      message.mentions.members.first() ||
-      message.guild.members.cache.get(args[0]) ||
-      message.guild.members.cache.find((u) =>
-        u.user.username.toLowerCase().includes(
-          args.join(" ") || u.user.tag.toLowerCase() === args.join(" ")
-        )
-      ) ||
-      message.member ||  message.guild.members.cache.find((u) =>
-      u.user.username.toUpperCase().includes(
-        args.join(" ") || u.user.tag.toLowerCase() === args.join(" ")
-      )
-    )
-    const pngFormat = user.user.displayAvatarURL({ format: "png" });
-    const jpgFormat = user.user.displayAvatarURL({ format: "jpg" });
-    const format1024 = user.user.displayAvatarURL({dynamic: true, size:1024});
-    const format2048 = user.user.displayAvatarURL({dynamic: true, size:2048});
-    const format4096 = user.user.displayAvatarURL({dynamic: true, size:4096});
-    const webpFormat = user.user.displayAvatarURL();
-    const avatar = user.user.displayAvatarURL({ dynamic: true, size:4096});
-    message.channel.send({embeds:[
-      new MessageEmbed()
-        .setTitle(`${user.user.username}'s avatar`)
-        .setDescription(
-          `[png](${pngFormat}) | [jpg](${jpgFormat}) | [webp](${webpFormat}) | [1024](${format1024}) | [2048](${format2048}) | [4096](${format4096})`
-        )
-        .setImage(avatar)
-    ]});
+  description: "Returns Avatar of User With and Without Pinging",
+  usage: "[@user or name]",
+  async execute(message, args) {
+    const name = args.join(" ").toLowerCase();
+    const { user } =
+      (await findMember(message, args[0])) ??
+      (name ? message.guild.members.cache.find((member) => [member.user.username, member.displayName].some((text) => text.toLowerCase().includes(name))) : null) ??
+      message.member;
+    const link = (label, options) => `[${label}](${user.displayAvatarURL(options)})`;
+    const sizes = [1024, 2048, 4096].map((size) => link(size, { size }));
+    return message.channel.send({
+      embeds: [
+        new EmbedBuilder()
+          .setTitle(`${user.username}'s avatar`)
+          .setDescription([link("png", { extension: "png" }), link("jpg", { extension: "jpg" }), link("webp"), ...sizes].join(" | "))
+          .setImage(user.displayAvatarURL({ size: 4096 })),
+      ],
+    });
   },
 };

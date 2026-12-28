@@ -1,33 +1,12 @@
-const anime = require('anime-actions');
-const {Client, CommandInteraction, MessageEmbed} = require("discord.js");
+const { ApplicationCommandOptionType } = require("discord.js");
+const { reactionEmbed } = require("../../classes/anime");
 
 module.exports = {
-    name: "bonk",
-    description: "Bonk another user",
-    options:[
-        {
-        name:'user',
-        description:'User to bonk',
-        type:'USER',
-        required:true
-        }
-    ],
-
-
-    run: async (client, interaction) => {
-        
-        const user = interaction.options.getUser('user')
-
-        let data = await anime.bonk();
-
-        let embed = new MessageEmbed()
-        .setImage(data)
-        .setColor("#2F3136")
-        .setTitle(`${interaction.user.username} bonks ${user.username}`)
-        .setTimestamp()
-
-
-        interaction.followUp({embeds:[embed]});
-
-    }
-}
+  name: "bonk",
+  description: "Bonk another user",
+  options: [{ name: "user", description: "User to bonk", type: ApplicationCommandOptionType.User, required: true }],
+  run: async (client, interaction) => {
+    const user = interaction.options.getUser("user");
+    await interaction.followUp({ embeds: [await reactionEmbed("bonk", `${interaction.user.username} bonks ${user.username}`)] });
+  },
+};

@@ -1,11 +1,37 @@
-const {
-  CommandInteraction,
-  Client,
-  MessageEmbed,
-  MessageButton,
-  MessageActionRow,} = require("discord.js");
+const { EmbedBuilder, ApplicationCommandOptionType } = require("discord.js");
+const { requireVoice, reportError } = require("../../classes/music/helpers");
+const resolver = require("../../classes/music/resolver");
+const { truncate } = require("../../classes/util");
 
-const { Utils } = require("@jadestudios/discord-music-player");
+/** Shows the ten best matches and waits for the member to type a number. */
+async function choose(interaction, query) {
+  const songs = await resolver.search(query, 10, interaction.user.username);
+  if (!songs.length) {
+    await interaction.followUp("I found no songs for that search.");
+    return null;
+  }
+  await interaction.followUp({
+    embeds: [
+      new EmbedBuilder()
+        .setTitle(truncate(`Top searches for ${query}, please type in a number for me to play`, 256))
+        .setDescription(songs.map((song, id) => `**${id + 1}**. ${truncate(song.name, 150)} - \`${song.duration}\``).join("\n"))
+        .setColor("#F0EAD6"),
+    ],
+  });
+  const answers = await interaction.channel.awaitMessages({
+    filter: (message) => message.author.id === interaction.user.id && /^\d+$/.test(message.content.trim()),
+    max: 1,
+    time: 60_000,
+  });
+  const answer = answers.first();
+  if (!answer) {
+    await interaction.followUp("Timed out, please run the command again to pick a song.");
+    return null;
+  }
+  const song = songs[Number(answer.content) - 1];
+  if (!song) await interaction.followUp(`Please pick a number from 1 to ${songs.length} next time.`);
+  return song ?? null;
+}
 
 module.exports = {
   name: "play",
@@ -13,111 +39,28 @@ module.exports = {
   options: [
     {
       name: "song",
-      description: "Song to Play(YouTube or Spotify Link)",
-      type: "STRING",
+      description: "YouTube or Spotify link (song, album or playlist), or the name of a song",
+      type: ApplicationCommandOptionType.String,
       required: true,
     },
   ],
-
   run: async (client, interaction) => {
+    if (!(await requireVoice(client, interaction))) return;
+    const query = interaction.options.getString("song");
     try {
-      const vc = interaction.member.voice.channel;
-
-      if (!vc){
-        return interaction.followUp({
-          content: "Must be in VC to play command",
-        });
-      }
-
-      const query = interaction.options.getString("song");
-
-      let queue = client.player.createQueue(interaction.guild.id, {
-        data: interaction,
-      });
-      await queue.join(vc);
-
-      if (
-        query.includes("https://www.youtube.com/watch") ||
-        query.includes("https://open.spotify.com/track")
-      ) {
-        interaction.followUp(`Queueing your song......`);
-        let song = await queue.play(query).catch((_) => {
-          if (!queue) queue.stop();
-        });
-      } else if (
-        query.includes("https://open.spotify.com/playlist/") ||
-        query.includes("https://www.youtube.com/playlist") ||
-        query.includes("https://open.spotify.com/album")
-      ) {
-        interaction.followUp(`Queueing your playlist......`);
-        let song = await queue.playlist(query).catch((_) => {
-          if (!queue) queue.stop();
-        });
+      let result = await resolver.resolve(query, interaction.user.username);
+      if (result) {
+        await interaction.followUp(result.playlist ? "Queueing your playlist......" : "Queueing your song......");
       } else {
-        interaction.followUp({ content: "Searching for your song......" });
-
-        let arrsongs = [];
-
-        Utils.search(query, null, queue, 10).then((songs) => {
-          for (let i = 0; i < songs.length; i++) {
-            arrsongs.push(songs[i].name);
-          }
-
-          let select = arrsongs
-            .map((song, id) => `**${id + 1}**. ${song} `)
-            .join("\n");
-
-          const embed = new MessageEmbed()
-            .setTitle(
-              `Top searches for ${query}, please type in a number for me to play`
-            )
-            .setDescription(select)
-            .setColor("#F0EAD6");
-
-          interaction.channel.send({ embeds: [embed] });
-
-          const filter = (message) => {
-            return message.author.id === interaction.member.id;
-          };
-
-
-          const collector = interaction.channel.createMessageCollector({
-            filter: filter,
-            max: 1,
-            time: 60000 * 5,
-          });
-
-          var text = 0;
-          collector.on("collect", (message) => {
-            if (isNaN(message.content)) {
-              return interaction.channel.send(
-                "Invalid Input, please re-run comand"
-              );
-            } else {
-              text = Number(message.content);
-            }
-          });
-
-          collector.on("end", (collected) => {
-            if (collected.size == 0) {
-              interaction.channel.send(
-                "Timed Out, Failed to Collect Song Input"
-              );
-              queue.stop();
-            } else {
-              const song = arrsongs[text - 1];
-
-              queue.play(song).catch((_) => {
-                if (!queue) queue.stop();
-              });
-            }
-          });
-        });
+        const song = await choose(interaction, query);
+        if (!song) return;
+        // The member may have left or moved while choosing.
+        if (!(await requireVoice(client, interaction))) return;
+        result = { songs: [song] };
       }
-    } catch (e) {
-      return interaction.followUp({
-        content: "Failed To Play Song, Error Code 403",
-      });
+      await client.player.enqueue(interaction, result);
+    } catch (error) {
+      await reportError(interaction, error);
     }
   },
 };

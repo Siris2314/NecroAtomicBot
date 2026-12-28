@@ -1,32 +1,28 @@
-const { MessageEmbed } = require('discord.js');
-const db = require('../../schemas/afk');
+const { EmbedBuilder } = require("discord.js");
+const Afk = require("../../schemas/afk");
+const { truncate } = require("../../classes/util");
 
 module.exports = {
-  name: 'afk',
-  descriptoon:'AFK System',
- async execute(message, args,client){
-    const afkreason = args.slice(0).join(' ') || 'No reason';
-    db.findOne({ Guild: message.guild.id, Member: message.author.id }, async(err, data) => {
-      if(data) {
-        return;
-      } else {
-        data = new db({
-          Guild: message.guild.id,
-          Member: message.author.id,
-          Content: afkreason,
-          TimeAgo: Date.now()
-        })
-        data.save()
-        const afksave = new MessageEmbed()
-            .setTitle(`${message.author.tag} is now afk`)
-            .setDescription( `\`\`\`${afkreason}\`\`\``)
-            .setColor("RANDOM")
-            .setThumbnail(message.author.displayAvatarURL({dynamic: true}))
-            .setFooter(message.author.tag, message.author.displayAvatarURL({ dynamic: true }))
-            .setTimestamp()
-        
-        message.channel.send({ embeds: [afksave]})
-      }
-    })
-  }
-}
+  name: "afk",
+  description: "AFK System",
+  usage: "[reason]",
+  async execute(message, args) {
+    const reason = truncate(args.join(" ") || "No reason", 1000);
+    await Afk.updateOne(
+      { Guild: message.guild.id, Member: message.author.id },
+      { $set: { Content: reason, TimeAgo: String(Date.now()) } },
+      { upsert: true }
+    );
+    await message.channel.send({
+      embeds: [
+        new EmbedBuilder()
+          .setTitle(`${message.author.tag} is now afk`)
+          .setDescription(`\`\`\`${reason.replaceAll("`", "'")}\`\`\``)
+          .setColor("Random")
+          .setThumbnail(message.author.displayAvatarURL())
+          .setFooter({ text: message.author.tag, iconURL: message.author.displayAvatarURL() })
+          .setTimestamp(),
+      ],
+    });
+  },
+};

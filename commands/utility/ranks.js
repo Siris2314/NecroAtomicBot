@@ -1,25 +1,14 @@
-const RankSchema = require("../../schemas/ranks")
-const {Client, Message, MessageEmbed} = require('discord.js')
+const { EmbedBuilder } = require("discord.js");
+const Ranks = require("../../schemas/ranks");
+const { truncate } = require("../../classes/util");
 
 module.exports = {
-    name:'ranks',
-    description:'Displays The Rank System',
-
-    async execute(message,args,client){
-
-        RankSchema.find({Guild: message.guild.id}, async(err, data) => {
-            if(!data) return message.channel.send('No Data in database')
-
-            const embedDescription = data.map(({Rank, Role}, index) => {
-                return `#${index + 1 } | **${Rank}** -> <@&${Role}>`
-            }).join('\n')
-
-            message.channel.send({embeds:[
-                new MessageEmbed()
-                    .setDescription(embedDescription)
-                    .setColor('RANDOM')
-             ]})
-        })
-
-    }
-}
+  name: "ranks",
+  description: "Displays The Rank System",
+  async execute(message) {
+    const ranks = await Ranks.find({ Guild: message.guild.id }).lean();
+    if (!ranks.length) return message.channel.send("No Data in database");
+    const lines = ranks.map(({ Rank, Role }, index) => `#${index + 1} | **${Rank}** -> <@&${Role}>`);
+    return message.channel.send({ embeds: [new EmbedBuilder().setDescription(truncate(lines.join("\n"), 4096)).setColor("Random")] });
+  },
+};
