@@ -42,9 +42,10 @@ function suggest(client, member, prefix, words, { strict = false } = {}) {
   const usable = ({ permission, category }) =>
     (!permission || member.permissions.has(permission)) && (category !== "owner" || isOwner(member.id));
 
+  const start = /[\p{L}\p{N}]$/u.test(prefix) ? `${prefix} ` : prefix; // "!necro level", but "!level"
   const names = new Map();
   for (const command of client.commands.values()) {
-    if (usable(command)) names.set(command.name.toLowerCase(), `${prefix} ${command.name}`);
+    if (usable(command)) names.set(command.name.toLowerCase(), `${start}${command.name}`);
   }
   for (const command of client.slashCommands.values()) {
     const isChat = (command.type ?? ApplicationCommandType.ChatInput) === ApplicationCommandType.ChatInput;
