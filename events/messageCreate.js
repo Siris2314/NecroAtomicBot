@@ -18,10 +18,12 @@ const Levels = require("../classes/levels");
 const { mute } = require("../classes/mutes");
 const { isNSFW } = require("../classes/nsfw");
 const { pings } = require("../classes/pings");
+const { suggest } = require("../classes/suggest");
 const { truncate } = require("../classes/util");
 
 const DEFAULT_PREFIX = process.env.prefix || "!necro";
 const PING_TIME = 50_000;
+const HINT_PAUSE = 3_000;
 const remove = (message) => message.delete().then(() => true, () => false);
 
 /** Lets members use custom emojis of every server the bot is in: ":name:" is sent again through a webhook. */
@@ -220,11 +222,35 @@ function greet(client, message, prefix) {
   });
 }
 
+const lastHint = new Map(); // user id -> time, so that nobody can make the bot flood a channel
+
+async function unknownCommand(client, message, prefix, text, words) {
+  // A prefix such as "!" is shared with other bots, so without a similar command the bot stays silent there.
+  const isWord = /[\p{L}\p{N}]$/u.test(prefix);
+  if (isWord && text && !/^\s/.test(text)) return; // another word that only starts like the prefix
+  const matches = words[0] ? suggest(client, message.member, prefix, words, { strict: !isWord }) : [];
+  if (!matches.length && !isWord) return;
+  if (Date.now() - (lastHint.get(message.author.id) ?? 0) < HINT_PAUSE) return;
+  if (await Blacklist.exists({ Server: message.guild.id })) return;
+  if (lastHint.size > 1000) lastHint.clear();
+  lastHint.set(message.author.id, Date.now());
+
+  const help = `\`${prefix} help\` shows all commands.`;
+  await message.reply(
+    matches.length ? `I don't know that command. Did you mean ${matches.join(" or ")}?` : words[0] ? `I don't know that command. ${help}` : help
+  );
+}
+
 async function runCommand(client, message, prefix) {
   if (!message.content.toLowerCase().startsWith(prefix.toLowerCase())) return;
-  const args = message.content.slice(prefix.length).trim().split(/\s+/);
+  const text = message.content.slice(prefix.length);
+  const args = text.trim().split(/\s+/);
+  const words = [...args];
   const command = client.commands.get(args.shift().toLowerCase());
-  if (!command) return;
+  if (!command) {
+    await unknownCommand(client, message, prefix, text, words);
+    return;
+  }
   if (await Blacklist.exists({ Server: message.guild.id })) {
     await message.channel.send("Cannot use commands as owner has blacklisted this server");
     return;

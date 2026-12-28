@@ -2,6 +2,7 @@ const { EmbedBuilder } = require("discord.js");
 const Guild = require("../schemas/Guild");
 const { asset } = require("../classes/canvas");
 const paginate = require("../classes/paginator");
+const { suggest } = require("../classes/suggest");
 const { chunk, truncate } = require("../classes/util");
 
 const TITLES = {
@@ -53,9 +54,10 @@ module.exports = {
 
     const command = client.commands.get(query);
     if (!command) {
-      return message.channel.send({
-        embeds: [new EmbedBuilder().setTitle(`Invalid command! Use \`${prefix} help\` for all of my commands!`).setColor("#FF0000")],
-      });
+      const matches = suggest(message.client, message.member, prefix, args);
+      const embed = new EmbedBuilder().setTitle(`Invalid command! Use \`${prefix} help\` for all of my commands!`).setColor("#FF0000");
+      if (matches.length) embed.setDescription(`Did you mean ${matches.join(" or ")}?`);
+      return message.channel.send({ embeds: [embed] });
     }
     return message.channel.send({
       embeds: [
