@@ -1,62 +1,25 @@
-const {CommandInteraction, Client, MessageEmbed} = require('discord.js')
-const Schema = require('../../schemas/mute')
+const { ApplicationCommandOptionType } = require("discord.js");
+const { unmute } = require("../../classes/mutes");
+
 module.exports = {
     name:'unmute',
     description: 'unmutes users',
-    permission: 'ADMINISTRATOR',
+    permission: "Administrator",
     options: [
 
         {
 
             name:'target',
             description:'Select who you want to unmute',
-            type:'USER',
+            type:ApplicationCommandOptionType.User,
             required:true
 
 
         },
     ],
-
-         /**
-             *
-             * @param {Client} client
-             * @param {CommandInteracion} interaction
-             */
-
-
-
-
-        run: async (client, interaction) => {
-            const Target = interaction.options.getMember('target')
-            if(!Target) return interaction.followUp({content:'Member is not found.'})
-            const role = interaction.guild.roles.cache.find(r => r.name.toLowerCase() === 'muted');
-
-           
-            Schema.findOne({
-                Guild:interaction.guild.id
-            },
-    
-            async(err, data) => {
-                if(!data) return interaction.followUp({content:"Member was not muted"})
-    
-                const user = data.Users.findIndex((prop) => prop === Target.id)
-    
-                if(user == -1 ) return interaction.followUp({content:"Member is not muted"})
-    
-                data.Users.splice(user,1);
-    
-                data.save()
-                await Target.roles.remove(role)
-    
-                interaction.followUp({content:`${Target.displayName} has been unmuted`})
-            })
-    
-
-
-
-
-
-
-
-        }
-}
+  run: async (client, interaction) => {
+    const user = interaction.options.getUser("target");
+    const done = await unmute(interaction.guild, user.id);
+    await interaction.followUp(done ? `${user.username} has been unmuted` : "Member is not muted");
+  },
+};

@@ -1,34 +1,17 @@
-
-const Discord = require("discord.js");
-const { parse } = require("twemoji-parser");
+const { EmbedBuilder } = require("discord.js");
+const { parseCustomEmojis, unicodeEmojiUrl } = require("../../classes/util");
 
 module.exports = {
-
-  name:'enlarge',
-  description:'enlarges images',
-
-  async execute(message,args,client){
-
-    const emoji = args[0];
+  name: "enlarge",
+  description: "enlarges images",
+  usage: "<emoji>",
+  async execute(message, args) {
+    const [emoji] = args;
     if (!emoji) return message.channel.send("No emoji provided!");
-
-    let custom = Discord.Util.parseEmoji(emoji);
-    const embed = new Discord.MessageEmbed()
-    .setTitle(`Enlarged version of ${emoji}`)
-    .setColor("#FFFF00");
-
-    if (custom.id) {
-        embed.setImage(`https://cdn.discordapp.com/emojis/${custom.id}.${custom.animated ? "gif" : "png"}`);
-        return message.channel.send({embeds:[embed]});
-    }
-    else {
-        let parsed = parse(emoji, { assetType: "png" });
-        if (!parsed[0]) return message.channel.send("Invalid emoji!");
-
-        embed.setImage(parsed[0].url);
-        return message.channel.send({embeds:[embed]});
-    }
-
-}
-
-}
+    const url = parseCustomEmojis(emoji)[0]?.url ?? unicodeEmojiUrl(emoji);
+    if (!url) return message.channel.send("Invalid emoji!");
+    return message.channel.send({
+      embeds: [new EmbedBuilder().setTitle(`Enlarged version of ${emoji}`.slice(0, 256)).setColor("#FFFF00").setImage(url)],
+    });
+  },
+};

@@ -1,89 +1,65 @@
-const { MessageActionRow, MessageButton, MessageEmbed, Client, CommandInteraction, MessageSelectMenu } = require('discord.js');
-const { ButtonStyle, ComponentType } = require('discord-api-types/v9');
-const { nanoid } = require("nanoid")
-const Kitsu = require('kitsu');
-const api = new Kitsu();
-const moment = require('moment');
+const {
+  ActionRowBuilder, ApplicationCommandOptionType, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelectMenuBuilder,
+} = require("discord.js");
+const { searchManga } = require("../../classes/anime");
+const { truncate } = require("../../classes/util");
 
+const titleOf = (manga) => manga.canonicalTitle ?? Object.values(manga.titles).find(Boolean) ?? "Unknown Name";
+
+function mangaEmbed(manga) {
+  const details = {
+    English: manga.titles.en,
+    Japanese: manga.titles.ja_jp,
+    Synonyms: manga.abbreviatedTitles?.join(", "),
+    Score: manga.averageRating,
+    Rating: [manga.ageRating, manga.ageRatingGuide].filter(Boolean).join(" - "),
+    Type: manga.mangaType,
+    Volumes: manga.volumeCount,
+    Chapters: manga.chapterCount,
+    Status: manga.status,
+    Published: manga.startDate && `${manga.startDate} to ${manga.endDate ?? "?"}`,
+    Serialization: manga.serialization,
+  };
+  return new EmbedBuilder()
+    .setColor("#36393E")
+    .setTitle(truncate(titleOf(manga), 256))
+    .setDescription(truncate(manga.synopsis ?? manga.description, 1500) || null)
+    .setThumbnail(manga.posterImage?.original ?? null)
+    .addFields({
+      name: "__Details__",
+      value: truncate(Object.entries(details).map(([name, value]) => `***${name}:*** ${value || "`N/A`"}`).join("\n"), 1024),
+    })
+    .setImage(manga.coverImage?.small ?? null);
+}
 
 module.exports = {
-    name: "manga",
-    description: "Search for a manga.",
-    options: [
-        {
-            name: "search",
-            description: "Search for a manga",
-            type: "SUB_COMMAND",
-            options: [
-                {
-                    name: "manga",
-                    description: "The manga to search for",
-                    type: "STRING"
-                },
-            ],
-        },
-    ],
-    run: async(client, interaction) => {
-        const manga = interaction.options.getString("manga");
-
-        const { data } = await api.get('manga', { params: { filter: { text: manga } } });
-        if(data.length === 0) return interaction.reply({ content: "Nothing was found for the requested manga!" });
-
-        const selectId = `select-${nanoid()}`;
-        const select = new MessageActionRow()
-            .addComponents(new MessageSelectMenu()
-                .setCustomId(selectId)
-                .setPlaceholder("Select a manga!")
-                .addOptions(data.map(res => ({
-                    label: Object.values(res.titles)[0]|| 'Unknown Name',
-                    description: res.description.substring(0, 100),
-                    value: res.slug,
-                }))));
-
-
-        return interaction.editReply({ content: `I found ${data.length} possible matches, please select one of the following:`, components: [select] }).then(message => {
-            const filter = (i) => i.customId === selectId;
-            const collector = message.createMessageComponentCollector({ filter, componentType: ComponentType.SelectMenu, time: 60_000 });
-
-            collector.on('collect', async(i) => {
-                if (i.user.id !== interaction.user.id) return i.deferUpdate();
-				await i.deferUpdate();
-
-				const [choices] = i.values;
-				const result = data.find(x => x.slug === choices);
-				const button = new MessageActionRow()
-					.addComponents(new MessageButton()
-						.setStyle(ButtonStyle.Link)
-						.setLabel('Open in Browser')
-						.setURL(`https://kitsu.io/manga/${result.slug}`));
-
-
-                const embed = new MessageEmbed()
-                .setColor("36393E")
-					.setTitle(result.titles.en_jp || Object.values(result.titles)[0])
-					.setThumbnail(result.posterImage?.original)
-					.addField('__Details__', [
-						`***English:*** ${result.titles.en ? result.titles.en : '`N/A`'}`,
-						`***Japanese:*** ${result.titles.ja_jp ? result.titles.ja_jp : '`N/A`'}`,
-						`***Synonyms:*** ${result.abbreviatedTitles.length > 0 ? result.abbreviatedTitles.join(', ') : '`N/A`'}`,
-						`***Score:*** ${result.averageRating ? result.averageRating : '`N/A`'}`,
-						`***Rating:*** ${result.ageRating ? result.ageRating : '`N/A`'}${result.ageRatingGuide ? ` - ${result.ageRatingGuide}` : ''}`,
-						`***Type:*** ${result.mangaType ? result.mangaType === 'oel' ? result.mangaType.toUpperCase() : result.mangaType.toString() : '`N/A`'}`,
-						`***Volumes:*** ${result.volumeCount ? result.volumeCount : '`N/A`'}`,
-						`***Chapters:*** ${result.chapterCount ? result.chapterCount : '`N/A`'}`,
-						`***Status:*** ${result.status ? result.status === 'tba' ? result.status.toUpperCase() : result.status.toString() : '`N/A`'}`,
-						`***Published:*** ${result.startDate ? `${moment(result.startDate).format('MMM D, YYYY')} to ${result.endDate ? moment(result.endDate).format('MMM D, YYYY') : '?'}` : '`N/A`'}`,
-						`***Serialization:*** ${result.serialization ? result.serialization : '`N/A`'}`
-					].join('\n'))
-					.setImage(result.coverImage?.small)
-                return i.editReply({ content: '\u200B', embeds: [embed], components: [button] });
-            })
-
-            collector.on('end', (collected, reason) => {
-				if ((collected.size === 0 || collected.filter(x => x.user.id === interaction.user.id).size === 0) && reason === 'time') {
-					return interaction.deleteReply();
-				}
-        })
-    })
-    }
-}
+  name: "manga",
+  description: "Search for a manga.",
+  options: [
+    {
+      name: "search", description: "Search for a manga", type: ApplicationCommandOptionType.Subcommand,
+      options: [{ name: "manga", description: "The manga to search for", type: ApplicationCommandOptionType.String, required: true }],
+    },
+  ],
+  run: async (client, interaction) => {
+    const results = (await searchManga(interaction.options.getString("manga"))).filter((manga) => interaction.channel.nsfw || manga.ageRating !== "R18");
+    if (!results.length) return interaction.followUp("Nothing was found for the requested manga!");
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId("manga")
+      .setPlaceholder("Select a manga!")
+      .addOptions(
+        results.map((manga) => ({
+          label: truncate(titleOf(manga), 100), description: truncate(manga.synopsis || manga.description || "No description", 100), value: manga.id,
+        }))
+      );
+    const message = await interaction.followUp({
+      content: `I found ${results.length} possible matches, please select one of the following:`,
+      components: [new ActionRowBuilder().addComponents(menu)],
+    });
+    const choice = await message.awaitMessageComponent({ filter: (i) => i.user.id === interaction.user.id, time: 60_000 }).catch(() => null);
+    if (!choice?.isStringSelectMenu()) return message.edit({ content: "No manga was selected.", components: [] });
+    const manga = results.find((entry) => entry.id === choice.values[0]);
+    const link = new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Open in Browser").setURL(`https://kitsu.app/manga/${manga.slug}`);
+    return choice.update({ content: "", embeds: [mangaEmbed(manga)], components: [new ActionRowBuilder().addComponents(link)] });
+  },
+};

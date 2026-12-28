@@ -1,46 +1,38 @@
-const { CommandInteraction, Client, MessageEmbed } = require("discord.js");
+const { EmbedBuilder, ApplicationCommandOptionType } = require("discord.js");
+const { problem } = require("../../classes/moderation");
 
 module.exports = {
   name: "kick",
   description: "kicks a member from server",
-  permission: "ADMINISTRATOR",
+  permission: "Administrator",
   options: [
     {
       name: "target",
       description: "User to be kicked",
-      type: "USER",
+      type: ApplicationCommandOptionType.User,
       required: true,
     },
 
     {
       name: "reason",
       description: "Reason for kick",
-      type: "STRING",
+      type: ApplicationCommandOptionType.String,
       required: false,
     },
   ],
-
   run: async (client, interaction) => {
-    const user = interaction.options.getMember("target");
+    const member = interaction.options.getMember("target");
     const reason = interaction.options.getString("reason") || "No Reason";
-
-    if (
-      interaction.member.roles.highest.position <= user.roles.highest.position
-    )
-      return interaction.followUp({
-        content:
-          "You cannot kick people who are at the same role level or higher role level than you",
-      });
-
-    user.kick({ reason: reason });
-
-    const embed = new MessageEmbed()
-      .setTitle("Member Kicked")
-      .setDescription(
-        `✅ Member ${user.user.username} kicked from ${interaction.guild.name} for ${reason}`
-      )
-      .setTimestamp();
-
-    interaction.followUp({ embeds: [embed] });
+    const error = problem(interaction.member, member, "kick");
+    if (error) return interaction.followUp(error);
+    await member.kick(reason);
+    await interaction.followUp({
+      embeds: [
+        new EmbedBuilder()
+          .setTitle("Member Kicked")
+          .setDescription(`✅ Member ${member.user.username} kicked from ${interaction.guild.name} for ${reason}`)
+          .setTimestamp(),
+      ],
+    });
   },
 };

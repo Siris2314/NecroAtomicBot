@@ -1,32 +1,13 @@
-const anime = require('anime-actions');
-const Discord = require("discord.js");
+const { reactionEmbed } = require("../../classes/anime");
+const { findMember } = require("../../classes/target");
 
 module.exports = {
-    name: "bonk",
-    description: "Bonk another user",
-    async execute(message, args, client) {
-
-    try{
-        const user = message.mentions.members.first() || message.guild.members.cache.get(args[0])
-
-        if(!user){
-            return message.channel.send("Who Will U Bonk??????????");
-        }
-
-        let data = await anime.bonk();
-
-        let embed = new Discord.MessageEmbed()
-        .setImage(data)
-        .setColor("#2F3136")
-        .setTitle(`${message.author.username} bonks ${user.user.username}`)
-        .setTimestamp()
-
-
-        return message.channel.send({embeds:[embed]});
-
-    } catch(err){
-        message.channel.send({content:'API ERROR'})
-    }
-
-    }
-}
+  name: "bonk",
+  description: "Bonk another user",
+  usage: "<@user>",
+  async execute(message, args) {
+    const target = await findMember(message, args[0]);
+    if (!target) return message.channel.send("Who Will U Bonk??????????");
+    return message.channel.send({ embeds: [await reactionEmbed("bonk", `${message.author.username} bonks ${target.user.username}`)] });
+  },
+};

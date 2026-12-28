@@ -1,45 +1,30 @@
-const request = require('node-superfetch');
-const {Message, MessageEmbed, CommandInteraction} = require('discord.js')
+const { ApplicationCommandOptionType, EmbedBuilder } = require("discord.js");
+const { getJSON } = require("../../classes/http");
+const { truncate } = require("../../classes/util");
+
 module.exports = {
-
-    name: 'bulbapedia',
-    description: 'Search Bulbapedia',
-    options:[
-        {
-            name: 'query',
-            description: 'The query to search for',
-            type:"STRING",
-            required: true
-        }
-    ],
-    run: async(client, interaction) => {
-        const query = interaction.options.getString('query');
-
-        const { body } = await request
-        .get('https://bulbapedia.bulbagarden.net/w/api.php')
-        .query({
-            action: 'query',
-            prop: 'extracts|pageimages',
-            format: 'json',
-            titles: query,
-            exintro: '',
-            explaintext: '',
-            pithumbsize: 150,
-            redirects: '',
-            formatversion: 2
-        });
-    const data = body.query.pages[0];
-    if (data.missing) return interaction.followUp('Could not find any results.');
-    const embed = new MessageEmbed()
-        .setColor(0x3E7614)
-        .setTitle(data.title)
-        .setAuthor({name:'Bulbapedia', iconURL:'https://i.imgur.com/ePpoeFA.png', url:'https://bulbapedia.bulbagarden.net/'})
-        .setThumbnail(data.thumbnail ? data.thumbnail.source : null)
-        .setURL(`https://bulbapedia.bulbagarden.net/wiki/${encodeURIComponent(query).replaceAll(')', '%29')}`)
-
-        interaction.followUp({embeds:[embed]});
-    }
-
-
-
-}
+  name: "bulbapedia",
+  description: "Search Bulbapedia",
+  options: [{ name: "query", description: "The query to search for", type: ApplicationCommandOptionType.String, required: true }],
+  run: async (client, interaction) => {
+    const { query } = await getJSON("https://bulbapedia.bulbagarden.net/w/api.php", {
+      query: {
+        action: "query", generator: "search", gsrsearch: interaction.options.getString("query"), gsrlimit: 1,
+        prop: "extracts|pageimages|info", inprop: "url", exintro: 1, explaintext: 1, pithumbsize: 300, format: "json", formatversion: 2,
+      },
+    });
+    const page = query?.pages?.[0];
+    if (!page) return interaction.followUp("Could not find any results.");
+    return interaction.followUp({
+      embeds: [
+        new EmbedBuilder()
+          .setColor(0x3e7614)
+          .setTitle(truncate(page.title, 256))
+          .setAuthor({ name: "Bulbapedia", url: "https://bulbapedia.bulbagarden.net/" })
+          .setDescription(truncate(page.extract, 2000) || null)
+          .setThumbnail(page.thumbnail?.source ?? null)
+          .setURL(page.fullurl),
+      ],
+    });
+  },
+};

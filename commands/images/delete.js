@@ -1,19 +1,12 @@
-const Meme = require("memer-api");
-require("dotenv").config();
-const key = process.env.memeapi
-const memer = new Meme(key);
-const Discord = require('discord.js')
+const { Canvas } = require("canvacord");
+const { avatarFile } = require("../../classes/canvas");
 
 module.exports = {
-    name:'delete',
-    description:'Delete User Meme',
-
-    async execute(message,args,client){
-        const avatar = message.mentions.users.first().displayAvatarURL({dynamic:false}) || message.author.displayAvatarURL({dynamic:false})
-
-        memer.delete(avatar).then(image => {
-            const attachment = new Discord.MessageAttachment(image, "delete.png");
-            message.channel.send({files: [attachment]});
-        })
-    }
-}
+  name: "delete",
+  description: "Delete User Meme",
+  usage: "[@user]",
+  async execute(message) {
+    const user = message.mentions.users.first() ?? message.author;
+    await message.channel.send({ files: [{ attachment: await Canvas.delete(await avatarFile(user)), name: "delete.png" }] });
+  },
+};

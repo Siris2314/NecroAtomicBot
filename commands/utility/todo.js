@@ -1,113 +1,56 @@
-const { Client, Message, MessageEmbed} = require("discord.js");
-const schema = require("../../schemas/todo");
+const { EmbedBuilder } = require("discord.js");
+const Todo = require("../../schemas/todo");
+const { truncate } = require("../../classes/util");
+
+const MAX_ITEMS = 100;
 
 module.exports = {
   name: "todo",
-  description:'Todo List',
+  description: "Todo List",
+  usage: "<add, remove, list or clear> [items]",
+  async execute(message, args) {
+    const [action, ...rest] = args;
+    const key = { userID: message.author.id };
+    const items = rest.join(" ").split(",").map((item) => truncate(item.trim(), 200)).filter(Boolean);
+    const todos = (await Todo.findOne(key).lean())?.todos ?? [];
 
-  async execute(message, args, client){
-    const arg0 = args[0];
-    if (!arg0){
-        const embed = new MessageEmbed()
-           .setTitle('ToDo System')
-           .setDescription('Welcome To My To Do System, a system made for your daily lazy needs, below is a small guide for this system')
-           .addField('Adding Items to List','Usage: !necro todo add <item>')
-           .addField('Removing Items from List','Usage: !necro todo remove <item>')
-           .addField('Listing Your Items','Usage: !necro todo list')
-           .addField('Removing All Items','Usage: !necro todo clear')
-           .setColor('#CCCCFF')
-           
-
-        message.channel.send({embeds:[embed]})
-
-
-    }
-
-    const items = args.splice(1).join(" ").split(", ");
-    if (!items) return message.channel.send("Item needs to be specified");
-
-    const data = await schema.findOne({
-      userID: message.author.id,
-    });
-
-    if (arg0 == "add") {
-      if (!data) {
-        const create = new schema({
-          userID: message.author.id,
-          todos: items,
-        }).save();
-        if (create) {
-          return message.channel.send(
-            "Your data has been successfully created"
-          );
-        } else {
-          return message.channel.send(
-            "An error has occurred when trying to save the data"
-          );
-        }
-      } else {
-        schema.findOneAndUpdate(
-          {
-            userID: message.author.id,
-          },
-          {
-            $push: {
-              todos: items,
-            },
-          },
-          {
-            upsert: true,
-          },
-          function (err, success) {
-            if (err) console.error(err);
-            else return message.channel.send("Item has been added");
-          }
-        );
+    switch (action?.toLowerCase()) {
+      case "add":
+        if (!items.length) return message.channel.send("Item needs to be specified");
+        if (todos.length + items.length > MAX_ITEMS) return message.channel.send(`Your list can have up to ${MAX_ITEMS} items`);
+        await Todo.updateOne(key, { $push: { todos: { $each: items } } }, { upsert: true });
+        return message.channel.send(items.length > 1 ? "Items have been added" : "Item has been added");
+      case "remove": {
+        if (!items.length) return message.channel.send("Item needs to be specified");
+        // An item can be named by its number in the list or by its text.
+        const removed = todos.filter((todo, i) => items.some((item) => item === String(i + 1) || item.toLowerCase() === todo.toLowerCase()));
+        if (!removed.length) return message.channel.send("That item is not on your list");
+        await Todo.updateOne(key, { $pullAll: { todos: removed } });
+        return message.channel.send("Item has been removed");
       }
-    } else if (arg0 == "remove") {
-      if (!data) return message.channel.send("You don't have data yet");
-      if (!data.todos.length)
-        return message.channel.send("Cannot remove an empty TODOs :/");
-      schema.findOneAndUpdate(
-        {
-          userID: message.author.id,
-        },
-        {
-          $pullAll: {
-            todos: items,
-          },
-        },
-        function (err, success) {
-          if (err) console.error(err);
-          else return message.channel.send(`Item has been removed`);
-        }
-      );
-    } else if (arg0 == "list") {
-      if (!data) return message.channel.send("You don't have data yet");
-      if (!data.todos.length)
-        return message.channel.send("Cannot retrieve an empty todos :/");
-
-      schema.findOne({ userID: message.author.id }, function (err, data) {
-        if (err) console.error(err);
-        const d = data.todos;
-        message.channel.send(`**TODOs List:**`);
-        d.forEach(function (item, index) {
-          return message.channel.send(`\`\`\`\n${index+=1}. ${item}\n\`\`\``);
+      case "list":
+        if (!todos.length) return message.channel.send("Your To-Do List is empty");
+        return message.channel.send({
+          embeds: [new EmbedBuilder().setTitle("TODOs List:").setColor("#CCCCFF").setDescription(truncate(todos.map((todo, i) => `${i + 1}. ${todo}`).join("\n"), 4096))],
         });
-      });
-    }
-    else if(arg0 == "clear"){
-      if(!data) return message.channel.send("You don't have data yet")
-      if (!data.todos.length)
-        return message.channel.send("Cannot retrieve an empty todos :/");
-
-        schema.findOneAndDelete({ userID: message.author.id }, function (err, data) {
-
-             message.channel.send(`Your To-Do List has been erased`);
-
+      case "clear":
+        await Todo.deleteMany(key);
+        return message.channel.send("Your To-Do List has been erased");
+      default:
+        return message.channel.send({
+          embeds: [
+            new EmbedBuilder()
+              .setTitle("ToDo System")
+              .setDescription("Welcome To My To Do System, a system made for your daily lazy needs, below is a small guide for this system")
+              .addFields(
+                { name: "Adding Items to List", value: "Usage: todo add <item>, <item>" },
+                { name: "Removing Items from List", value: "Usage: todo remove <item or its number>" },
+                { name: "Listing Your Items", value: "Usage: todo list" },
+                { name: "Removing All Items", value: "Usage: todo clear" }
+              )
+              .setColor("#CCCCFF"),
+          ],
         });
-
-
     }
   },
 };

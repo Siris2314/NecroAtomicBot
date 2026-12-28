@@ -1,20 +1,12 @@
-const canva  = require('canvacord')
-const Discord = require('discord.js')
+const { Canvas } = require("canvacord");
+const { avatarFile } = require("../../classes/canvas");
 
 module.exports = {
-
-  name: 'trigger',
-  description: 'triggers a photo',
-
-  async execute(message,args){
-
-    let avatar = message.author.displayAvatarURL({dynamic: false, format: "png"});
-
-    let image = await canva.Canvas.trigger(avatar);
-    let triggered = new Discord.MessageAttachment(image, "triggered.gif")
-
-    message.channel.send({files: [triggered]});
-
-
-  }
-}
+  name: "trigger",
+  description: "triggers a photo",
+  usage: "[@user]",
+  async execute(message) {
+    const user = message.mentions.users.first() ?? message.author;
+    await message.channel.send({ files: [{ attachment: await Canvas.trigger(await avatarFile(user)), name: "trigger.gif" }] });
+  },
+};

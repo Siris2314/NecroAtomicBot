@@ -1,20 +1,21 @@
-const { CommandInteraction, Client, MessageEmbed } = require("discord.js");
+const { EmbedBuilder, ApplicationCommandOptionType } = require("discord.js");
+const { problem } = require("../../classes/moderation");
 
 module.exports = {
   name: "ban",
   description: "Bans users",
-  permission: "ADMINISTRATOR",
+  permission: "Administrator",
   options: [
     {
       name: "target",
       description: "Select who you want to ban",
-      type: "USER",
+      type: ApplicationCommandOptionType.User,
       required: true,
     },
     {
       name: "messages",
       description: "Delete banned user's messages",
-      type: "STRING",
+      type: ApplicationCommandOptionType.String,
       required: true,
       choices: [
         {
@@ -30,47 +31,22 @@ module.exports = {
     {
       name: "reason",
       description: "Provide a reason for ban",
-      type: "STRING",
+      type: ApplicationCommandOptionType.String,
       required: false,
     },
   ],
-  /**
-   *
-   * @param {Client} client
-   * @param {CommandInteraction} interaction
-   */
-
   run: async (client, interaction) => {
-    const Target = interaction.options.getMember("target");
+    const { options } = interaction;
+    const user = options.getUser("target");
+    const member = options.getMember("target");
+    const error = member && problem(interaction.member, member, "ban");
+    if (error) return interaction.followUp(error);
 
-    if (Target.id === interaction.user.id)
-      return interaction.followUp({ content: "Cannot ban yourself" });
-
-    if (
-      interaction.member.roles.highest.position <= Target.roles.highest.position
-    )
-      return interaction.followUp({
-        content:
-          "You cannot ban people who are at the same role level or higher role level than you",
-      });
-
-    const Reason = interaction.options.getString("reason") || "No Reason";
-
-    if (Reason.length > 512){
-      return interaction.followUp({
-        content: "Reason cannot exceed 512 characters",
-      });
-    }
-    else{
-
-    Target.ban({reason: Reason })
-
-    const embed = new MessageEmbed()
-      .setColor("RED")
-      .setTitle("Member Banned")
-      .setDescription(`✅ **${Target.user.username}** has been banned`);
-
-    interaction.followUp({ embeds: [embed] });
-    }
+    const reason = options.getString("reason") || "No Reason";
+    const deleteMessageSeconds = Number(options.getString("messages")) * 24 * 60 * 60;
+    await interaction.guild.members.ban(user, { reason, deleteMessageSeconds });
+    await interaction.followUp({
+      embeds: [new EmbedBuilder().setColor("Red").setTitle("Member Banned").setDescription(`✅ **${user.username}** has been banned`)],
+    });
   },
 };

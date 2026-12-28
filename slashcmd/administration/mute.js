@@ -1,27 +1,30 @@
-const { CommandInteraction, Client, MessageEmbed } = require("discord.js");
-const Schema = require("../../schemas/mute");
+const { EmbedBuilder, ApplicationCommandOptionType } = require("discord.js");
+const ms = require("ms");
+const { mute } = require("../../classes/mutes");
+const { problem } = require("../../classes/moderation");
+
 module.exports = {
   name: "mute",
   description: "mutes users",
-  permission: "ADMINISTRATOR",
+  permission: "Administrator",
   options: [
     {
       name: "target",
       description: "Select who you want to mute",
-      type: "USER",
+      type: ApplicationCommandOptionType.User,
       required: true,
     },
 
     {
       name: "reason",
       description: "Provide reason to mute",
-      type: "STRING",
+      type: ApplicationCommandOptionType.String,
       required: false,
     },
     {
       name: "preset-time",
       description: "Select from a preset time",
-      type: "STRING",
+      type: ApplicationCommandOptionType.String,
       required: false,
       choices: [
         {
@@ -41,90 +44,31 @@ module.exports = {
     {
       name: "custom-time",
       description: "Provide from a custom time (1s/1h/1d)",
-      type: "STRING",
+      type: ApplicationCommandOptionType.String,
       required: false,
     },
   ],
-  /**
-   *
-   * @param {Client} client
-   * @param {CommandInteracion} interaction
-   */
-
   run: async (client, interaction) => {
-    const Target = interaction.options.getMember("target");
-    const Reason = interaction.options.getString("reason") || "No Reason";
-    const Time =
-      interaction.options.getString("custom-time") ||
-      interaction.options.getString("preset-time") ||
-      "Forever";
-    const role = interaction.guild.roles.cache.find(
-      (role) => role.name.toLowerCase() === "muted"
-    );
-    if (
-      interaction.member.roles.highest.position <= Target.roles.highest.position
-    )
-      return interaction.followUp({
-        content:
-          "You cannot mute people who are at the same role level or higher role level than you",
-      });
-    if (!role) {
-      try {
-        interaction.followUp({
-          content: "Muted role is not found, attempting to create muted role.",
-        });
+    const { options } = interaction;
+    const target = options.getMember("target");
+    const reason = options.getString("reason") || "No Reason";
+    const time = options.getString("custom-time") || options.getString("preset-time");
+    const duration = time ? ms(time) : undefined;
+    if (time && !(duration > 0)) return interaction.followUp("Not a valid time, try 10m, 1h or 1d");
+    const error = problem(interaction.member, target, "mute");
+    if (error) return interaction.followUp(error);
 
-        let muterole = await interaction.guild.roles.create({
-          data: {
-            name: "muted",
-            permissions: [],
-          },
-        });
-        interaction.guild.channels.cache
-          .filter((c) => c.type === "text")
-          .forEach(async (channel, id) => {
-            await channel.createOverwrite(muterole, {
-              SEND_MESSAGES: false,
-              ADD_REACTIONS: false,
-            });
-          });
-        interaction.followUp({
-          content: "Muted role has sucessfully been created.",
-        });
-      } catch (error) {
-        console.log(error);
-      }
+    if (!(await mute(target, { duration, channelId: interaction.channelId }))) {
+      return interaction.followUp(`${target.displayName} has already been muted.`);
     }
-
-    let role2 = interaction.guild.roles.cache.find(
-      (r) => r.name.toLowerCase() === "muted"
-    );
-    if (Target.roles.cache.has(role2.id))
-      return interaction.followUp({
-        content: `${Target.displayName} has already been muted.`,
-      });
-    await Target.roles.add(role2);
-
-    Schema.findOne({ Guild: interaction.guild.id }, async (err, data) => {
-      if (!data) {
-        new Schema({
-          Guild: interaction.guild.id,
-          Users: Target.id,
-        }).save();
-      } else {
-        data.Users.push(Target.id);
-        data.save();
-      }
+    await interaction.followUp({
+      embeds: [
+        new EmbedBuilder()
+          .setTitle("Member Muted")
+          .setDescription(`✅ ${target.user.username} has been muted for ${reason}, duration of mute ${time ?? "Forever"}`)
+          .setColor("Red")
+          .setTimestamp(),
+      ],
     });
-
-    const embed = new MessageEmbed()
-      .setTitle("Member Muted")
-      .setDescription(
-        `✅ ${Target.user.username} has been muted for ${Reason}, duration of mute ${Time}`
-      )
-      .setColor("RED")
-      .setTimestamp();
-
-    interaction.followUp({ embeds: [embed] });
   },
 };

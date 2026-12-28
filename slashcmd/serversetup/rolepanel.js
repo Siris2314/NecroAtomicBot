@@ -1,59 +1,23 @@
+const { EmbedBuilder, ActionRowBuilder, StringSelectMenuBuilder } = require("discord.js");
 const Schema = require("../../schemas/reactionRoles");
-const {
-  CommandInteraction,
-  Client,
-  MessageEmbed,
-  MessageActionRow,
-  MessageSelectMenu,
-} = require("discord.js");
 
 module.exports = {
   name: "rolepanel",
   description: "Displays a panel of role reaction",
-  permissions: "MANAGE_ROLES",
-
+  permission: "ManageRoles",
   run: async (client, interaction) => {
-    Schema.findOne({ guildId: interaction.guildId }, async(err,data) => {
+    const data = await Schema.findOne({ guildId: interaction.guildId }).lean();
+    const options = (data?.roles ?? [])
+      .map(({ roleId, description, emoji }) => ({ role: interaction.guild.roles.cache.get(roleId), description, emoji }))
+      .filter(({ role }) => role) // deleted roles
+      .map(({ role, description, emoji }) => ({ label: role.name, value: role.id, description, emoji }))
+      .slice(0, 25);
+    if (!options.length) return interaction.followUp("Role Reaction has not been setup in this server");
 
-    if (!data?.roles) {
-      return interaction.followUp({
-        content: "Role Reaction has not been setup in this server",
-      });
-    }
-
-    const options = data.roles.map((x) => {
-      const role = interaction.guild.roles.cache.get(x.roleId);
-
-      return {
-        label: role.name,
-        value: role.id,
-        description: x.description,
-        emoji: x.emoji,
-      };
+    const menu = new StringSelectMenuBuilder().setCustomId("reaction-roles").setMaxValues(1).addOptions(options);
+    await interaction.followUp({
+      embeds: [new EmbedBuilder().setTitle("Please Select A Role").setColor("Red")],
+      components: [new ActionRowBuilder().addComponents(menu)],
     });
-
-    const panel = new MessageEmbed()
-      .setTitle("Please Select A Role")
-      .setColor("RED");
-
-    const components = [
-      new MessageActionRow().addComponents(
-        new MessageSelectMenu()
-          .setCustomId("reaction-roles")
-          .setMaxValues(1)
-          .addOptions(options)
-      ),
-    ];
-
-
-    interaction.followUp({embeds:[panel], components})
-
-        
-        
-    });
-
-
-
-   
   },
 };

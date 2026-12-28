@@ -1,66 +1,45 @@
-const axios = require('axios')
-const Docs = require('discord.js-docs')
+const discord = require("discord.js");
+const { truncate } = require("../../classes/util");
+
+const { EmbedBuilder } = discord;
+const DOCS = "https://discord.js.org/docs/packages/discord.js";
+const isClass = (value) => typeof value === "function" && /^class\b/.test(Function.prototype.toString.call(value));
+const classes = Object.entries(discord).filter(([, value]) => isClass(value));
+const enums = Object.entries(discord).filter(([name, value]) => value && typeof value === "object" && /^[A-Z]/.test(name));
+
+/** Own methods and getters of a class. */
+const members = (value) =>
+  Object.entries(Object.getOwnPropertyDescriptors(value.prototype))
+    .filter(([name]) => name !== "constructor" && !name.startsWith("_"))
+    .map(([name, descriptor]) => (typeof descriptor.value === "function" ? `${name}()` : name));
+
 module.exports = {
+  name: "docs",
+  description: "Returns Discord Documentation",
+  usage: "<class, for example GuildMember>",
+  async execute(message, args) {
+    const [query, member] = args.join("").toLowerCase().replace("()", "").split(/[#.]/);
+    if (!query) return message.channel.send("Please provide a class to look up, for example `GuildMember`");
+    const find = (list) => list.find(([name]) => name.toLowerCase() === query) ?? list.find(([name]) => name.toLowerCase().includes(query));
+    const embed = new EmbedBuilder().setColor("Blurple").setFooter({ text: `discord.js ${discord.version}` });
 
-  name:'docs',
-  description: 'Returns Discord Documentation',
-
-  async execute(message,args){
-
-
-      const query = args.join(' ')
-
-      const doc = await Docs.fetch('stable')
-      const results = await doc.resolveEmbed(query)
-
-
-      if(!results){
-         return message.channel.send('Could not find in documentation')
-      }
-
-      const string = makeBetterUrl(JSON.stringify(results))
-
-      const embed = JSON.parse(string)
-
-      embed.author.url = `https://discord.js.org/#/docs/discord.js/stable/general/welcome`
-
-
-      const extra =
-  '\n\nView more here: ' +
-  /(ftp|http|https):\/\/(\w+:{0,1}\w*@)?(\S+)(:[0-9]+)?(\/|\/([\w#!:.?+=&%@!\-\/]))?/
-    .exec(embed.description)[0]
-    .split(')')[0]
-
-  
-        for(const field of embed.fields || []){
-          if(field.value.length >= 1024){
-            field.value = field.value.slice(0,1024)
-            const split = field.value.split(' ')
-            let joined = split.join(' ')
-
-            while(joined.length >= 1024 - extra.length){
-              split.pop()
-              joined = split.join(' ')
-            }
-            field.value = joined + extra
-          }
-
-        }
-
-        
-        if(embed.fields && embed.fields[embed.fields.length-1].value.startsWith('[View Source')){
-          embed.fields.pop()
-        }
-
-        return message.channel.send({embeds:[embed]})
-  }
-
-
-}
-
-const makeBetterUrl  = (string) => {
-  string.replace(/docs\/docs\/disco/g, `docs/discord.js/stable`)
-         .replace(/\(disco\)/g, '') 
-
-    return string
-}
+    const found = find(classes);
+    if (found) {
+      const [name, value] = found;
+      const names = members(value);
+      const match = member && names.find((entry) => entry.toLowerCase().replace("()", "") === member);
+      const parent = Object.getPrototypeOf(value).name;
+      embed
+        .setTitle(match ? `${name}#${match}` : name)
+        .setURL(`${DOCS}/${discord.version}/${name}:Class${match ? `#${match.replace("()", "")}` : ""}`)
+        .setDescription(parent ? `extends **${parent}**` : null)
+        .addFields({ name: "Methods and properties", value: truncate(names.map((entry) => `\`${entry}\``).join(" ") || "None", 1024) });
+      return message.channel.send({ embeds: [embed] });
+    }
+    const foundEnum = find(enums);
+    if (!foundEnum) return message.channel.send("Could not find in documentation");
+    const keys = Object.keys(foundEnum[1]).filter((key) => Number.isNaN(Number(key)));
+    embed.setTitle(foundEnum[0]).setDescription(truncate(keys.map((key) => `\`${key}\``).join(" ") || "None", 4096));
+    return message.channel.send({ embeds: [embed] });
+  },
+};

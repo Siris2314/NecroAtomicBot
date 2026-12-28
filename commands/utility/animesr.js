@@ -1,69 +1,32 @@
-const { generateMessageEmbed } = require("../utils/anime");
-const winston = require("winston");
-const core = require("../core");
+const { ActionRowBuilder, StringSelectMenuBuilder } = require("discord.js");
+const { anilistEmbed, searchAnilist, trailerUrl } = require("../../classes/anime");
+const { truncate } = require("../../classes/util");
 
 module.exports = {
-	name: "animesr",
-	description: 'search an anime!',
-	/**
-		 *
-		 * @param {Client} client
-		 * @param {Message} message
-		 * @param {String[]} args
-		 */
-	async execute(message, args,client){
-		const title = args.join(" ").replace(/"/gm, "");
-		winston.debug(`Searching for '${title}'`);
-		const results = await core.searchForTitle(title);
-		const data = [];
-		for (let i = 0; i < results.length; i++) {
-			const media = results[i];
-			data.push(`${i + 1} ${media.title}`);
-		}
-		winston.debug(`Found ${results.length} results`);
+  name: "animesr",
+  description: "search an anime!",
+  usage: "<title>",
+  async execute(message, args) {
+    const title = args.join(" ");
+    if (!title) return message.channel.send("Please provide a title to search for");
+    const results = await searchAnilist("ANIME", title, 5, { adult: message.channel.nsfw });
+    if (!results.length) return message.channel.send({ content: `I was unable to find any anime called *${title}*`, allowedMentions: { parse: [] } });
 
-		const res = data.join("\n");
-		const sentMessage = await message.channel.send({ content: `"${title}"\`\`\`${res}\`\`\`` });
-		const emojis = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣"];
-		for (let i = 0; i < results.length; i++) {
-			await sentMessage.react(emojis[i]);
-		}
-
-
-		const filter = (reaction, user) => {
-			return emojis.includes(reaction.emoji.name) && !user.bot;
-		};
-		const collector = sentMessage.createReactionCollector(filter, { max: 5, time: 5 * 60 * 1000 });
-		collector.on("collect", async (reaction) => {
-			const index = emojis.indexOf(reaction.emoji.name);
-			if (index === -1) return;
-
-			const media = results[index];
-			winston.debug(`User selected '${media.title}'`);
-
-			const embed = generateMessageEmbed("ANIME", media, true);
-
-			await message.channel.sendTyping();
-			const sentMessage = await message.channel.send({ embeds: [embed], content: media.title });
-			if (media.trailerUrl) {
-				await sentMessage.react("📹");
-			}
-
-
-			const filter = (reaction, user) => {
-				return reaction.emoji.name === "📹" && !user.bot;
-			};
-			const collector = sentMessage.createReactionCollector(filter, { max: 1, time: 5 * 60 * 1000 });
-			collector.on("collect", () => {
-				if (media.trailerUrl) {
-					message.channel.send({ content: media.trailerUrl });
-				}
-			});
-
-			await message.react("✅");
-			
-            
-			winston.debug(`Sent reply for '${media.title}'`);
-		});
-	},
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId("animesr")
+      .setPlaceholder("Select an anime!")
+      .addOptions(results.map((media, i) => ({ label: truncate(media.title.romaji, 100), value: String(i) })));
+    const answer = await message.channel.send({
+      content: `I found ${results.length} possible matches:`,
+      components: [new ActionRowBuilder().addComponents(menu)],
+    });
+    const collector = answer.createMessageComponentCollector({ filter: (i) => i.user.id === message.author.id, idle: 120_000 });
+    collector.on("collect", (i) => {
+      const media = results[Number(i.values[0])];
+      const trailer = trailerUrl(media);
+      i.update({ content: trailer ? `📹 Trailer: <${trailer}>` : "", embeds: [anilistEmbed(media)] }).catch(console.error);
+    });
+    collector.on("end", () => answer.edit({ components: [] }).catch(() => {}));
+    return undefined;
+  },
 };

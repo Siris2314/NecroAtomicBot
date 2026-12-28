@@ -1,60 +1,31 @@
-const { Client, Message, MessageEmbed } = require('discord.js');
-const schema = require('../../schemas/antiraid')
+const { EmbedBuilder } = require("discord.js");
+const Schema = require("../../schemas/antiraid");
 
 module.exports = {
-    name: 'antiraid',
-    description: 'Enables anti-raid, allowing to counter raids by instantly kicking members who join',
-    usage:'<prefix> antiraid enable/disable',
-    async execute(message, args,client){
-        if(!message.member.permissions.has('ADMINISTRATOR')) return message.channel.send({content:'You do not have the permission \`ADMINISTRATOR\`'})
-        if(!message.guild.me.permissions.has('KICK_MEMBERS')) return message.reply({content:'I do not have the permission \`KICK_MEMBERS\`'})
-        options = [
-            'enable',
-            'disable'
-        ]
+  name: "antiraid",
+  description: "Enables anti-raid, allowing to counter raids by instantly kicking members who join",
+  usage: "<prefix> antiraid enable/disable",
+  permission: "Administrator",
+  async execute(message, args, client) {
+    const key = { Guild: message.guild.id };
+    const option = args[0]?.toLowerCase();
+    if (option !== "enable" && option !== "disable") return message.channel.send("Please enter either **enable** or **disable**");
+    if (!message.guild.members.me.permissions.has("KickMembers")) return message.reply("I do not have the permission `KICK_MEMBERS`");
 
-        if (!args.length) return message.channel.send({content:"Please enter either **enable** or **disable**"})
-        const opt = args[0].toLowerCase();
-        if (!opt) return message.channel.send({content:'Please enter either **enable** or **disable**'})
-
-
-        if (!options.includes(opt)) return message.channel.send({content:'Please enter either **enable** or **disable**'})
-
-        if(opt === 'enable') {
-                schema.findOne({ Guild: message.guild.id }, async(err, data) => {
-                    if(!data) {
-                        data = new schema({
-                            Guild: message.guild.id,
-                        })
-                        data.save()
-                        const embed = new MessageEmbed()
-                         .setTitle(':white_check_mark: Anti-Raid Mode Enabled')
-                         .setThumbnail(message.guild.iconURL({dynamic: true}))
-                         .setDescription(`${message.author.username} has enabled Anti-Raid`)
-                         .setFooter(`${message.guild.name}`)
-                         .setTimestamp()
-                         return message.channel.send({embeds:[embed]})
-                    } else{
-                        message.channel.send({content:`Anti-raidmode is already enabled`})
-                    }
-                })
-            
-        }
-
-        if(opt === 'disable') {
-            schema.findOne({ Guild: message.guild.id}, async(err,data) =>{
-            if(!data) return message.channel.send({content:'The Anti-raidmode has already been disabled'})
-            data.delete()
-            const embed = new MessageEmbed()
-            .setTitle(':white_check_mark: Anti-Raid Mode Disabled')
-            .setThumbnail(message.guild.iconURL({dynamic: true}))
-            .setDescription(`${message.author.username} has disabled Anti-Raid`)
-            .setFooter(`${message.guild.name}`)
-            .setTimestamp()
-            
-            })
-            return message.channel.send({embeds:[embed]})
-            
-        }
-    }
-}
+    const enable = option === "enable";
+    const isOn = Boolean(await Schema.exists(key));
+    if (isOn === enable) return message.channel.send(`Anti-raidmode is already ${option}d`);
+    if (enable) await Schema.create(key);
+    else await Schema.deleteMany(key);
+    await message.channel.send({
+      embeds: [
+        new EmbedBuilder()
+          .setTitle(`:white_check_mark: Anti-Raid Mode ${enable ? "Enabled" : "Disabled"}`)
+          .setThumbnail(message.guild.iconURL())
+          .setDescription(`${message.author.username} has ${option}d Anti-Raid`)
+          .setFooter({ text: message.guild.name })
+          .setTimestamp(),
+      ],
+    });
+  },
+};

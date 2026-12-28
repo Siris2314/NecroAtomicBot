@@ -1,43 +1,20 @@
-const { CommandInteraction, Client, MessageEmbed} = require('discord.js')
-const fs = require('fs');
+const { ApplicationCommandOptionType } = require("discord.js");
+const { record, voiceProblem } = require("../../classes/clips");
 
 module.exports = {
-    name:'record',
-    description:'Records stuff in VC',
-    options:[
-        {
-            name:'name',
-            description:'Name of the recording',
-            type:'STRING',
-            required:true
-        }
-    ],
-
-    run: async (client, interaction) => {
-        const name = interaction.options.getString('name');
-        const voiceChannel = interaction?.member?.voice.channel;
-        if (!voiceChannel) {
-            return interaction.reply('You need to be in a voice channel to use this command.');
-        }
-        const permissions = voiceChannel.permissionsFor(interaction.guild.me);
-        if (!permissions.has('CONNECT') || !permissions.has('SPEAK')) {
-            return interaction.reply('I need the permissions to join and speak in that voice channel.');
-        }
-
-        const voicechannel = interaction?.member?.voice.channel;
-        const connection = await interaction?.member?.voice.channel.join();
-        const receiver  = connection?.receiver.createStream(interaction.member, {
-            mode: 'pcm',
-            end:'silence'
-        })
-
-        const writer = receiver?.pipe(fs.createWriteStream(`./recordings-${name}.pcm`));
-        writer.on('finish', () => {
-            interaction?.member?.voice?.channel?.leave();
-            interaction.followUp("Finished Writing Audio, saved in recordings")
-        })
-
-
-       
+  name: "record",
+  description: "Records stuff in VC",
+  options: [{ name: "name", description: "Name of the recording", type: ApplicationCommandOptionType.String, max_length: 50, required: true }],
+  run: async (client, interaction) => {
+    const problem = voiceProblem(client, interaction.member);
+    if (problem) return interaction.followUp(problem);
+    await interaction.followUp("🎙️ Recording you now. I stop when you are silent for two seconds, or after five minutes.");
+    try {
+      await record(client, interaction.member, interaction.options.getString("name"));
+    } catch (error) {
+      console.error("record:", error.message);
+      return interaction.followUp("I could not hear anything. Make sure you have a working Mic!");
     }
-}
+    return interaction.followUp("✅ Finished recording. Use /playrecord with the same name to hear it.");
+  },
+};

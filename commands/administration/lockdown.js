@@ -1,44 +1,17 @@
-const {Client, Message, MessageEmbed} = require('discord.js')
-
+const { PermissionsBitField } = require("discord.js");
 
 module.exports = {
-  name:"lockdown",
-  description:"locks down server(admin only)",
-
-
-  async execute(message, args,client){
-
-    if(!message.member.permissions.has("ADMINSTRATOR")) return message.channel.send({content:"Only admins can use this"})
-
-  
-        if(!message.guild.me.permissions.has('MANAGE_GUILD') || message.guild.me.permissions.has('MANAGE_MESSAGES')) {
-            return message.channel.send({content:'I must have ADMIN command to run this command'})
-        }
-
-    const role = message.guild.roles.everyone;
-
-    if(!args.length) return message.channel.send({content:"Please reply to either lockdown or to not"})
-
-    const query = args[0].toLowerCase();
-
-
-    if(!["true", "false"].includes(query)){
-      return message.channel.send({content:"Option is not valid"})
-    }
-
-    const perms = role.permissions.toArray();
-    if(query == "false"){
-      perms.push('SEND_MESSAGES')
-      console.log(perms)
-      await role.edit({permissions:perms});
-      message.channel.send({content:"Server is unlocked"})
-    } else {
-      const newPerms = perms.filter((perm) => perm !== 'SEND_MESSAGES')
-      console.log(newPerms)
-
-      await role.edit({permissions:newPerms})
-      message.channel.send({content:"Server is now locked"})
-
-    }
-  }
-}
+  name: "lockdown",
+  description: "locks down server(admin only)",
+  permission: "Administrator",
+  async execute(message, args, client) {
+    const query = args[0]?.toLowerCase();
+    if (query !== "true" && query !== "false") return message.channel.send("Please use `lockdown true` to lock the server or `lockdown false` to unlock it");
+    const { everyone } = message.guild.roles;
+    const permissions = new PermissionsBitField(everyone.permissions);
+    if (query === "true") permissions.remove("SendMessages");
+    else permissions.add("SendMessages");
+    await everyone.setPermissions(permissions);
+    await message.channel.send(query === "true" ? "Server is now locked" : "Server is unlocked");
+  },
+};

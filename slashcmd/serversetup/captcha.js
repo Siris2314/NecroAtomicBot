@@ -1,52 +1,32 @@
-const Schema = require('../../schemas/captcha')
-const {CommandInteraction, Client, MessageEmbed} = require('discord.js')
+const { EmbedBuilder, ApplicationCommandOptionType } = require("discord.js");
+const Schema = require("../../schemas/captcha");
 
 module.exports = {
-    name: 'captcha',
-    description: 'Sets up Captcha Verification System in Server mode',
-    permission: 'MANAGE_MEMBERS',
-    options:[
-        {
-            name:'role',
-            description:'Role to be given to users who pass the captcha',
-            type:'ROLE',
-            required:true
-        }
-    ],
+  name: "captcha",
+  description: "Turns Captcha Verification for new members on, or off when it is already on",
+  permission: "Administrator",
+  options: [
+    { name: "role", description: "Role to be given to users who pass the captcha", type: ApplicationCommandOptionType.Role, required: true },
+  ],
+  run: async (client, interaction) => {
+    const role = interaction.options.getRole("role");
+    const key = { Guild: interaction.guildId };
+    const embed = new EmbedBuilder().setColor("Blurple");
+    const icon = client.user.displayAvatarURL();
 
-     /**
-   *
-   * @param {Client} client
-   * @param {Interaction} CommandInteraction
-   */
-
-
-    run:async(client, interaction) => {
-
-        const role = interaction.options.getRole("role");
-
-        console.log(role);
-
-        await Schema.findOne({Guild:interaction.guild.id}, async (err, data) => {
-                if(data) {
-                    await data.delete();
-                }
-                else{
-                    new Schema({
-                        Guild:interaction.guild.id,
-                        Role:role
-                    }).save()
-                    
-                }
-
-             })
-
-             let embed = new MessageEmbed()
-                .setAuthor(`Captcha Setup Done`, client.user.displayAvatarURL())
-                .setDescription(`Captcha's Will Be Sent To Users when joining the server`)
-                .setColor("BLURPLE")
-     
-             interaction.followUp({ embeds: [embed] });
+    const data = await Schema.findOne(key).lean();
+    if ((data?.Role?.id ?? data?.Role) === role.id) {
+      await Schema.deleteMany(key);
+      embed.setAuthor({ name: "Captcha Disabled", iconURL: icon }).setDescription("New members do not get a captcha any more");
+    } else {
+      if (role.managed || role.position >= interaction.guild.members.me.roles.highest.position) {
+        return interaction.followUp("I cannot give that role. My own role has to be above it.");
+      }
+      await Schema.updateOne(key, { $set: { Role: role.id } }, { upsert: true });
+      embed
+        .setAuthor({ name: "Captcha Setup Done", iconURL: icon })
+        .setDescription(`Captcha's Will Be Sent To Users when joining the server. They get ${role} after solving it.`);
     }
-
-}
+    await interaction.followUp({ embeds: [embed] });
+  },
+};

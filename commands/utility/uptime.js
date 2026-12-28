@@ -1,20 +1,9 @@
-const pretty = require("pretty-ms");
-
+const { formatDuration } = require("../../classes/util");
 
 module.exports = {
-    name: 'uptime',
-    description:'Returns Bot Uptime',
-    usage:'<prefix> uptime',
-
-
-    async execute(message, args,client){
-
-        client.embed(message, {
-            title:'Uptime of NecroAtomic Bot',
-            description: `${pretty(client.uptime)}`,
-            color:'RANDOM'
-
-        })
-        
-    }
-}
+  name: "uptime",
+  description: "Returns Bot Uptime",
+  async execute(message, args, client) {
+    await client.embed(message, { title: "Uptime of NecroAtomic Bot", description: formatDuration(client.uptime), color: "Random" });
+  },
+};

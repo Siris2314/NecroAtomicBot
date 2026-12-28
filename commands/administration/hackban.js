@@ -1,38 +1,35 @@
-const Discord = require('discord.js')
+const { EmbedBuilder } = require("discord.js");
+const { problem } = require("../../classes/moderation");
+const { findMember, findUser } = require("../../classes/target");
+const { truncate } = require("../../classes/util");
 
 module.exports = {
-    name:"hackban",
-    description:"Ban members outside the server",
-
-    async execute(message,args,client){
-
-        var perms = message.member.permissions.has("BAN_MEMBERS");
-        if(!perms) return message.channel.send({content:"Perms Denied"})
-
-        if(!message.guild.me.permissions.has("BAN_MEMBERS")) return message.channel.send({content:"I do not have perms"})
-
-        const reason = args.slice(1).join(" ") || "No reason provided";
-        const id = args.join(' ')
-        if(!id) return message.channel.send({content:"Please provide ID of member to ban"})
-
-        const member = await client.users.fetch(id);
-        message.guild.members.ban(member.id);
-
-
-        const banEmbed = new Discord.MessageEmbed()
-            .setTitle('Outside of Server Ban')
-            .setDescription(`${member.username} was successfully banned.`)
-            .addField('Moderator', message.author.username, true)
-            .addField('Member', member.username, true)
-            .setColor("RANDOM")
-            .addField('Reason', reason)
-            .setThumbnail(member.displayAvatarURL({dynamic:true}))
-            .setFooter(message.author.username, message.author.displayAvatarURL({
-                dynamic: true
-            }))
-            .setTimestamp()
-
-    
-        return message.channel.send({embeds:[banEmbed]})
-    }
-}
+  name: "hackban",
+  description: "Ban members outside the server",
+  permission: "BanMembers",
+  async execute(message, args, client) {
+    const user = await findUser(message, args[0]);
+    if (!user) return message.channel.send("Please provide ID of member to ban");
+    const member = await findMember(message, user.id);
+    const error = member && problem(message.member, member, "ban");
+    if (error) return message.channel.send(error);
+    const reason = args.slice(1).join(" ") || "No reason provided";
+    await message.guild.members.ban(user, { reason });
+    await message.channel.send({
+      embeds: [
+        new EmbedBuilder()
+          .setTitle("Outside of Server Ban")
+          .setDescription(`${user.username} was successfully banned.`)
+          .addFields(
+            { name: "Moderator", value: message.author.username, inline: true },
+            { name: "Member", value: user.username, inline: true },
+            { name: "Reason", value: truncate(reason, 1024) }
+          )
+          .setColor("Random")
+          .setThumbnail(user.displayAvatarURL())
+          .setFooter({ text: message.author.username, iconURL: message.author.displayAvatarURL() })
+          .setTimestamp(),
+      ],
+    });
+  },
+};

@@ -1,58 +1,39 @@
-const {CommandInteraction, Client, MessageEmbed, Util} = require('discord.js')
+const { EmbedBuilder, ApplicationCommandOptionType } = require("discord.js");
+const { parseCustomEmojis } = require("../../classes/util");
 
 module.exports = {
     name:'stealemote',
     description:'Steal Emote from Other Servers',
-    permission:'MANAGE_EMOJIS',
+    permission:"ManageGuildExpressions",
     options:[
         {
             name:'emote',
             description:'Emote to steal',
-            type:'STRING',
+            type:ApplicationCommandOptionType.String,
             required:true
         },
         {
             name:'name',
             description:'Set a name for the stolen emote',
-            type:'STRING',
+            type:ApplicationCommandOptionType.String,
             required:true
         }
     ],
-
-       /**
-   *
-   * @param {Client} client
-   * @param {CommandInteracion} interaction
-   */
-
-    run: async (client, interaction) => {
-        const emoji = interaction.options.getString('emote')
-        const name = interaction.options.getString('name') ? interaction.options.getString('name').replace(/[^a-z0-9]/gi, "") : null
-
-
-        let args = interaction.options.data;
-
-        console.log(args)
-
-        const parsedEmoji = Util.parseEmoji(args[0]?.value)
-    
-        if(parsedEmoji.id){
-            const extension = parsedEmoji.animated ? ".gif" : ".png";
-            const url = `https://cdn.discordapp.com/emojis/${parsedEmoji.id + extension}`;
-            console.log(url)
-            interaction.guild.emojis.create(url, args[1]?.value)
-                .then((emoji) => {
-                    const embed = new MessageEmbed()
-                        .setTitle('Emoji Added')
-                        .setImage(emoji.url)
-                        .setDescription(`Emoji **${name.toUpperCase()}** was added`)
-                        .setTimestamp()
-                        .setColor('RANDOM')
-                    interaction.followUp({embeds:[embed]})
-                })
-        }
-    
-
-
-    }
-}
+  run: async (client, interaction) => {
+    const [emoji] = parseCustomEmojis(interaction.options.getString("emote"));
+    const name = interaction.options.getString("name").replace(/\W/g, "").slice(0, 32);
+    if (!emoji) return interaction.followUp("Please give a custom emoji of another server");
+    if (name.length < 2) return interaction.followUp("The name needs at least 2 letters or numbers");
+    const created = await interaction.guild.emojis.create({ attachment: emoji.url, name });
+    await interaction.followUp({
+      embeds: [
+        new EmbedBuilder()
+          .setTitle("Emoji Added")
+          .setImage(created.imageURL())
+          .setDescription(`Emoji **${created.name}** was added`)
+          .setTimestamp()
+          .setColor("Random"),
+      ],
+    });
+  },
+};

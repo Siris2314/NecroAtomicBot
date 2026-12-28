@@ -1,54 +1,53 @@
-const Discord = require("discord.js");
-const malScraper = require('mal-scraper');
+const { EmbedBuilder } = require("discord.js");
+const { searchMal } = require("../../classes/anime");
+const { truncate } = require("../../classes/util");
+
+const names = (list) => list?.map((entry) => entry.name).join(", ");
 
 module.exports = {
   name: "anime",
   description: "Get advanced info about an anime",
-  async execute (message, args,client) {
-    
-
-  if(!message.channel.nsfw){
-        return message.channel.send(`Can only run this command in a NSFW channel`);
-  }
-   else{
-    const query = `${args}`;
-    if (!query)
-      return message.reply('Please add a search query!');
-
-    malScraper.getInfoFromName(query)
-      .then((data) => {
-        const malEmbed = new Discord.MessageEmbed()
-          .setAuthor(`My Anime List search result for ${args}`.split(',').join(' '))
-          .setThumbnail(data.picture)
-          .setColor('RANDOM') 
-          .addField('Premiered', `\`${data.premiered}\``, true)
-          .addField('Broadcast', `\`${data.broadcast}\``, true)
-          .addField('Genres', `\`${data.genres}\``, true)
-          .addField('English Title', `\`${data.englishTitle}\``, true)
-          .addField('Japanese Title', `\`${data.japaneseTitle}\``, true)
-          .addField('Type', `\`${data.type}\``, true)
-          .addField('Episodes', `\`${data.episodes}\``, true)
-          .addField('Rating', `\`${data.rating}\``, true)
-          .addField('Aired', `\`${data.aired}\``, true)
-          .addField('Score', `\`${data.score}\``, true)
-          .addField('Favorite', `\`${data.favorites}\``, true)
-          .addField('Ranked', `\`${data.ranked}\``, true)
-          .addField('Duration', `\`${data.duration}\``, true)
-          .addField('Studios', `\`${data.studios}\``, true)
-          .addField('Popularity', `\`${data.popularity}\``, true)
-          .addField('Members', `\`${data.members}\``, true)
-          .addField('Score Stats', `\`${data.scoreStats}\``, true)
-          .addField('Source', `\`${data.source}\``, true)
-          .addField('Synonyms', `\`${data.synonyms}\``, true)
-          .addField('Status', `\`${data.status}\``, true)
-          .addField('Identifier', `\`${data.id}\``, true)
-          .addField('Link', data.url, true)
+  usage: "<title>",
+  async execute(message, args) {
+    const query = args.join(" ");
+    if (!query) return message.reply("Please add a search query!");
+    const anime = await searchMal(query, { adult: message.channel.nsfw });
+    if (!anime) return message.reply("No anime found");
+    const fields = {
+      Premiered: anime.season && `${anime.season} ${anime.year}`,
+      Broadcast: anime.broadcast?.string,
+      Genres: names(anime.genres),
+      "English Title": anime.title_english,
+      "Japanese Title": anime.title_japanese,
+      Type: anime.type,
+      Episodes: anime.episodes,
+      Rating: anime.rating,
+      Aired: anime.aired?.string,
+      Score: anime.score,
+      Favorite: anime.favorites,
+      Ranked: anime.rank && `#${anime.rank}`,
+      Duration: anime.duration,
+      Studios: names(anime.studios),
+      Popularity: anime.popularity && `#${anime.popularity}`,
+      Members: anime.members,
+      "Score Stats": anime.scored_by && `scored by ${anime.scored_by.toLocaleString("en-US")} users`,
+      Source: anime.source,
+      Synonyms: anime.title_synonyms?.join(", "),
+      Status: anime.status,
+      Identifier: anime.mal_id,
+    };
+    return message.channel.send({
+      embeds: [
+        new EmbedBuilder()
+          .setAuthor({ name: truncate(`My Anime List search result for ${query}`, 256) })
+          .setTitle(truncate(anime.title, 256))
+          .setURL(anime.url)
+          .setThumbnail(anime.images.jpg.large_image_url)
+          .setColor("Random")
+          .addFields(Object.entries(fields).map(([name, value]) => ({ name, value: `\`${truncate(value || "Unknown", 1000)}\``, inline: true })))
           .setTimestamp()
-          .setFooter(`Requested ${message.member.displayName}`,  message.author.displayAvatarURL({ dynamic: true }))
-
-        message.channel.send({embeds:[malEmbed]});
-
-      })
-   }
-  }
-}
+          .setFooter({ text: `Requested ${message.member.displayName}`, iconURL: message.author.displayAvatarURL() }),
+      ],
+    });
+  },
+};

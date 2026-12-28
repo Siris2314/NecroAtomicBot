@@ -1,20 +1,12 @@
-const {CommandInteraction, Client, MessageEmbed} = require('discord.js')
+const { requireQueue } = require("../../classes/music/helpers");
 
-module.exports =  {
-    name:'clear',
-    description:'Clears Queue',
-    run: async (client, interaction) => {
-        const vc = interaction.member.voice.channel
-
-        if(!vc) return interaction.followUp({content:'Must be in VC to use command'})
-
-        let queue = client.player.getQueue(interaction.guild.id);
-        if(!queue) return interaction.followUp({content:`No Songs Playing in ${vc}`})
-
-        queue.clearQueue()
-
-        interaction.followUp({content:`Queue Has Been Cleared`})
-
-
-    }
-}
+module.exports = {
+  name: "clear",
+  description: "Clears Queue",
+  run: async (client, interaction) => {
+    const queue = await requireQueue(client, interaction);
+    if (!queue) return;
+    queue.clearQueue();
+    await interaction.followUp("Queue Has Been Cleared");
+  },
+};

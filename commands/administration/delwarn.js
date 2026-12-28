@@ -1,41 +1,19 @@
-const Schema = require('../../schemas/warn')
+const Warnings = require("../../schemas/warn");
+const { findUser } = require("../../classes/target");
 
 module.exports = {
-
-    name:'removewarn',
-    description:'Removes a users warning',
-
-    async execute(message,args,client){
-
-     try{
-        if(!message.member.permissions.has('ADMINSTRATOR')) return message.channel.send({content:'Perms denied'})
-
-        if(!message.guild.me.permissions.has('MANAGE_GUILD') || message.guild.me.permissions.has('MANAGE_MESSAGES')) {
-            return message.channel.send({content:'I must have ADMIN command to run this command'})
-        }
-
-        const user = message.mentions.members.first() || message.guild.members.cache.get(args[0])
-        if(!user) return message.channel.send({content:'Member not found'})
-
-        Schema.findOne({guildid: message.guild.id, user: user.user.id}, async(err, data) => {
-            if(err) return message.channel.send({content:'Something went wrong'})
-
-            if(data){
-                let num = parseInt(args[1]) - 1;
-                data.content.splice(num, 1)
-
-                message.channel.send({content:`Warning number ${num} deleted`})
-
-                data.save()
-            } else{
-                message.channel.send({content:'User does not have any warns'})
-            }
-
-        })
-
-    }catch(err){
-        console.log(err);
-        message.channel.send("I do not have perms to use this command");
-    }
- }
-}
+  name: "removewarn",
+  description: "Removes a users warning",
+  usage: "<prefix> removewarn @user <number>",
+  permission: "Administrator",
+  async execute(message, args, client) {
+    const user = await findUser(message, args[0]);
+    if (!user) return message.channel.send("Member not found");
+    const warnings = await Warnings.find({ userId: user.id, guildId: message.guild.id }).sort({ timestamp: 1 });
+    if (!warnings.length) return message.channel.send("User does not have any warns");
+    const warning = warnings[Number(args[1]) - 1];
+    if (!warning) return message.channel.send(`Please give the number of the warning, from 1 to ${warnings.length}`);
+    await warning.deleteOne();
+    await message.channel.send(`Warning number ${args[1]} deleted`);
+  },
+};

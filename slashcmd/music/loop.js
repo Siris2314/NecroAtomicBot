@@ -1,58 +1,29 @@
-const {CommandInteraction, Client, MessageEmbed} = require('discord.js')
+const { ApplicationCommandOptionType } = require("discord.js");
+const { requireQueue } = require("../../classes/music/helpers");
 
-module.exports =  {
-    name:'loop',
-    description:'Loops Song/Queue',
-    options:[
-        {
-            name:'choice',
-            description:'Loop Choice(Single Song/Queue)',
-            type:'STRING',
-            required:true,
-            choices:[
-                {
-                    name:'off',
-                    value:'0',
-                    
-                },
-                {
-                    name:'song',
-                    value:'1'
-                },
-                {
+const NAMES = ["off", "Song", "Queue"];
 
-                    name:'queue',
-                    value:'2'
-
-                }
-            ]
-
-        }
-    ],
-    run: async (client, interaction) => {
-        const vc = interaction.member.voice.channel
-
-        const args = interaction.options.data
-        const choice = args[0]?.value
-
-        if(!vc) return interaction.followUp({content:'Must be in VC to use command'})
-
-        let queue = client.player.getQueue(interaction.guild.id);
-        if(!queue) return interaction.followUp({content:`No Songs Playing in ${vc}`})
-
-        queue.setRepeatMode(Number(choice))
-
-      if(choice == 0){
-        interaction.followUp({content:`Repeat Mode set to off`})
-      }
-      else if(choice == 1){
-          interaction.followUp({content:`Repeat Mode set to Song`})
-      }
-      else if(choice  == 2){
-        interaction.followUp({content:`Repeat Mode set to Queue`})
-
-      }
-
-
-    }
-}
+module.exports = {
+  name: "loop",
+  description: "Loops Song/Queue",
+  options: [
+    {
+      name: "choice",
+      description: "Loop Choice(Single Song/Queue)",
+      type: ApplicationCommandOptionType.String,
+      required: true,
+      choices: [
+        { name: "off", value: "0" },
+        { name: "song", value: "1" },
+        { name: "queue", value: "2" },
+      ],
+    },
+  ],
+  run: async (client, interaction) => {
+    const queue = await requireQueue(client, interaction);
+    if (!queue) return;
+    const mode = Number(interaction.options.getString("choice"));
+    queue.setRepeatMode(mode);
+    await interaction.followUp(`Repeat Mode set to ${NAMES[mode]}`);
+  },
+};

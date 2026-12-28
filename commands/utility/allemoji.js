@@ -1,33 +1,22 @@
+const { EmbedBuilder } = require("discord.js");
+const paginate = require("../../classes/paginator");
+const { chunk } = require("../../classes/util");
 
-const { MessageEmbed } = require("discord.js");
 module.exports = {
   name: "allemoji",
   description: "View all emojis in the guild",
-  async execute(message, args,client){
-    let Emojis = "";
-    let EmojisAnimated = "";
-    let EmojiCount = 0;
-    let Animated = 0;
-    let OverallEmojis = 0;
-    function Emoji(id) {
-      return client.emojis.cache.get(id).toString();
-    }
-    message.guild.emojis.cache.forEach((emoji) => {
-      OverallEmojis++;
-      if (emoji.animated) {
-        Animated++;
-        EmojisAnimated += Emoji(emoji.id);
-      } else {
-        EmojiCount++;
-        Emojis += Emoji(emoji.id);
-      }
+  async execute(message) {
+    const emojis = [...message.guild.emojis.cache.values()];
+    if (!emojis.length) return message.channel.send("This server has no emojis");
+    const pages = [["Animated", true], ["Standard", false]].flatMap(([title, animated]) => {
+      const group = emojis.filter((emoji) => Boolean(emoji.animated) === animated);
+      return chunk(group, 60).map((part) =>
+        new EmbedBuilder()
+          .setTitle(`Emojis in ${message.guild.name}.`)
+          .setDescription(`**${title} [${group.length}]**:\n${part.join(" ")}\n\n**Over all emojis [${emojis.length}]**`)
+          .setColor("Random")
+      );
     });
-    let Embed = new MessageEmbed()
-      .setTitle(`Emojis in ${message.guild.name}.`)
-      .setDescription(
-        `**Animated [${Animated}]**:\n${EmojisAnimated}\n\n**Standard [${EmojiCount}]**:\n${Emojis}\n\n**Over all emojis [${OverallEmojis}]**`
-      )
-      .setColor(`RANDOM`);
-    message.channel.send({embeds:[Embed]});
+    return paginate(message, pages);
   },
 };

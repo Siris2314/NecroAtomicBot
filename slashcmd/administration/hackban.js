@@ -1,34 +1,36 @@
-const { CommandInteraction, Client, MessageEmbed } = require("discord.js");
+const { EmbedBuilder, ApplicationCommandOptionType } = require("discord.js");
+const { problem } = require("../../classes/moderation");
 
 module.exports = {
     name: "hackban",
     description: "Bans a user outside the server.",
-    permission:'ADMINISTRATOR',
+    permission:"Administrator",
     options:[
         {
             name: "user",
             description: "The ID of the user to ban.",
-            type:'STRING',
+            type:ApplicationCommandOptionType.String,
             required: true
         },
         {
             name: "reason",
             description: "The reason for the ban.",
-            type:'STRING',
+            type:ApplicationCommandOptionType.String,
             required: true
         }
     ],
-    run: async (client, interaction) => {
-        const user = interaction.options.getString('user');
-        const reason = interaction.options.getString('reason');
+  run: async (client, interaction) => {
+    const { guild, options } = interaction;
+    const id = options.getString("user").match(/\d{17,20}/)?.[0];
+    const user = id && (await client.users.fetch(id).catch(() => null));
+    if (!user) return interaction.followUp("There is no user with this user id!");
+    const member = await guild.members.fetch(id).catch(() => null);
+    const error = member && problem(interaction.member, member, "ban");
+    if (error) return interaction.followUp(error);
 
-        interaction.guild.members.ban(user, {reason: reason.target < 1 ? "No reason provided." : reason});
-        
-        const embed = new MessageEmbed()
-            .setTitle("Hackban Successful")
-            .setDescription(`User ${user} has been banned.`)
-
-        interaction.followUp({embeds:[embed]});
-
-    }
-}
+    await guild.members.ban(user, { reason: options.getString("reason") });
+    await interaction.followUp({
+      embeds: [new EmbedBuilder().setTitle("Hackban Successful").setDescription(`User ${user.username} (${id}) has been banned.`)],
+    });
+  },
+};

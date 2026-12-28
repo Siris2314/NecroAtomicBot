@@ -1,35 +1,18 @@
-const Discord = require('discord.js')
+const { EmbedBuilder, PermissionFlagsBits } = require("discord.js");
 
 module.exports = {
-  name: 'invite',
-  description: 'gives you invite',
-
-  async execute(message,args, client){
-
-    const embed = new Discord.MessageEmbed()
-    if(args[0] == 'create'){
-         let channel = message.channel;
-         channel.createInvite({unique: true})
-         .then(invite=> {
-           embed
-           .setTitle(message.author.username + "'s Invite")
-           .setThumbnail(message.guild.iconURL({ dynamic: true }))
-           .setDescription("https://discord.gg/" + invite.code)
-
-           message.channel.send({embeds:[embed]})
-         })
-      }
-
-      else {
-        embed
-         .setTitle("error")
-         .setDescription("This command was not used correctly")
-      message.channel.send({embeds:[embed]})
-
-
-
-      }
-
-
-  }
-}
+  name: "invite",
+  description: "gives you invite",
+  usage: "create",
+  async execute(message, args) {
+    if (args[0] !== "create") return message.channel.send("This command was not used correctly. Use `invite create`.");
+    if (!message.channel.permissionsFor(message.member).has(PermissionFlagsBits.CreateInstantInvite)) return message.channel.send("Perms Denied");
+    const channel = message.channel.isThread() ? message.channel.parent : message.channel;
+    const invite = await channel.createInvite({ unique: true });
+    return message.channel.send({
+      embeds: [
+        new EmbedBuilder().setTitle(`${message.author.username}'s Invite`).setThumbnail(message.guild.iconURL()).setDescription(invite.url),
+      ],
+    });
+  },
+};

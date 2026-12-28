@@ -1,95 +1,42 @@
-const {getInfoFromName} = require('mal-scraper')
-const {CommandInteraction, Client, MessageEmbed} = require('discord.js')
+const { ApplicationCommandOptionType, EmbedBuilder } = require("discord.js");
+const { malCharacters, malStaff, searchMal } = require("../../classes/anime");
+const { truncate } = require("../../classes/util");
+
+const block = (lines) => `\`\`\`${truncate(lines?.slice(0, 15).join("\n") || "None", 1000)}\`\`\``;
 
 module.exports = {
-    name: 'anime',
-    description: 'Search for an anime/manga',
-    options:[ 
-        {
-            name:'query',
-            description:'The name of the anime/manga',
-            type:'STRING',
-            required:true
-        }
-    ],
-
-    run:async(client, interaction) => {
-
-        const query = interaction.options.getString('query')
-
-    getInfoFromName(query.toLowerCase(), true).then((res) =>{
-
-        const embed = new MessageEmbed()
-            .setColor("RANDOM")
-            .setTitle(String(res.title))
-            .setDescription(`\`\`\`fix\n${res.synopsis}\`\`\``)
-            .addFields([
-        {
-          name: "__Score and Score Stats:__",
-          value: `
-          **Score:** ${res.score}
-          **Score Stats:** ${res.scoreStats}
-          `,
-          inline: true
-        },
-        {
-          name: "__Rank and Popularity:__",
-          value: `
-          **Rank:** ${res.ranked}
-          **Popularity:** ${res.popularity}
-          `,
-          inline: true
-        },
-        {
-          name: "__Members and Favorites:__",
-          value: `
-          **Members:** ${res.members}
-          **favorites:** ${res.favorites}
-          `,
-          inline: true
-        },
-        {
-          name: "__Episodes and Durations:__",
-          value: `
-          **Episodes:** ${res.episodes}
-          **Duration Per Episode:** ${res.duration}
-          `,
-          inline: true
-        },
-        {
-          name: "__Aired and Broadcast:__",
-          value: `
-          **Aired:** ${res.aired}
-          **Broadcast Every:** ${res.broadcast}
-          `,
-          inline: true
-        },
-        {
-          name: "__Source And Ratings:__",
-          value: `
-          **Source:** ${res.source}
-          **Rating:** ${res.rating}
-          `,
-          inline: true
-        },
-        {
-          name: "__Characters And Roles:__",
-          value: `\`\`\`${res.characters ? res.characters.map((x) => `${x.name}: ${x.role}`).join("\n") : "None"}\`\`\``,
-        },
-        {
-          name: "__Staff And Role:__",
-          value: `\`\`\`${res.staff ? res.staff.map((x) => `${x.name}: ${x.role}`).join("\n") : "None"}\`\`\``
-        },
-        {
-          name: "__Producers:__",
-          value: `\`\`\`${res.producers ? res.producers.join("\n") : "None"}\`\`\``
-        }
-      ])
-      .setImage(res.picture)
-      .setURL(res.url)
-    interaction.followUp({ embeds: [embed] }).catch((err) => interaction.reply({ embeds: [{ description: `\`\`\`xl\n${err.message}\`\`\``, title: "Error Occured While Searching...", color: "RED" }] }))
-    })
-  }
-
-    
-}
+  name: "anime",
+  description: "Search for an anime",
+  options: [{ name: "query", description: "The name of the anime", type: ApplicationCommandOptionType.String, required: true }],
+  run: async (client, interaction) => {
+    const anime = await searchMal(interaction.options.getString("query"), { adult: interaction.channel.nsfw });
+    if (!anime) return interaction.followUp("No anime found");
+    const [characters, staff] = await Promise.all([malCharacters(anime.mal_id).catch(() => []), malStaff(anime.mal_id).catch(() => [])]);
+    const pair = (title, values) => ({
+      name: `__${title}:__`,
+      value: Object.entries(values).map(([name, value]) => `**${name}:** ${value ?? "Unknown"}`).join("\n"),
+      inline: true,
+    });
+    return interaction.followUp({
+      embeds: [
+        new EmbedBuilder()
+          .setColor("Random")
+          .setTitle(truncate(anime.title, 256))
+          .setURL(anime.url)
+          .setDescription(truncate(anime.synopsis, 2000) || "No description")
+          .addFields(
+            pair("Score", { Score: anime.score, "Scored by": anime.scored_by }),
+            pair("Rank and Popularity", { Rank: anime.rank, Popularity: anime.popularity }),
+            pair("Members and Favorites", { Members: anime.members, Favorites: anime.favorites }),
+            pair("Episodes and Durations", { Episodes: anime.episodes, Duration: anime.duration }),
+            pair("Aired and Broadcast", { Aired: anime.aired?.string, Broadcast: anime.broadcast?.string }),
+            pair("Source And Ratings", { Source: anime.source, Rating: anime.rating }),
+            { name: "__Characters And Roles:__", value: block(characters.map(({ character, role }) => `${character.name}: ${role}`)) },
+            { name: "__Staff And Role:__", value: block(staff.map(({ person, positions }) => `${person.name}: ${positions.join(", ")}`)) },
+            { name: "__Producers:__", value: block(anime.producers?.map((producer) => producer.name)) }
+          )
+          .setImage(anime.images.jpg.large_image_url),
+      ],
+    });
+  },
+};

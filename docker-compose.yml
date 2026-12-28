@@ -1,0 +1,36 @@
+services:
+  bot:
+    build: .
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Leave mongoPath empty in .env to use the database below.
+      mongoPath: ${mongoPath:-mongodb://mongo:27017/necroatomic}
+    volumes:
+      - bot-data:/data
+    depends_on:
+      mongo:
+        condition: service_healthy
+    logging: &logging
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    # Not reachable from outside: no ports are published.
+    command: ["--wiredTigerCacheSizeGB", "0.5"]
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+    logging: *logging
+
+volumes:
+  bot-data:
+  mongo-data:

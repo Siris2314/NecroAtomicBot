@@ -1,26 +1,15 @@
-const {Client, Message, MessageEmbed} = require('discord.js');
-require("dotenv").config();
-const ownerID = process.env.ownerid; 
-const schema = require('../../schemas/blacklist-server')
+const Blacklist = require("../../schemas/blacklist-server");
+const { isOwner } = require("../../classes/util");
 
 module.exports = {
-    name:'blacklist-removes',
-    description:'Removes Servers to Blacklist the Bot from(Owner Only)',
-
-    async execute(message,args,client){
-
-        if(message.author.id !== ownerID) return;
-
-        const id = args[0];
-        if(!id) return message.channel.send({content:"Please specify a server id to remove the blacklist"}) 
-        if(!client.guilds.cache.has(id)) return message.channel.send({content:"I am not in that server"})
-        schema.findOne({Server: id}, async(err, data) =>{
-            if(!data) return message.channel.send({content:'Server does not exist in database'})
-
-            data.delete()
-            message.channel.send({content:`Guild ${id} has been removed from blacklist`})
-        })
-
-        
-    }
-}
+  name: "blacklist-remove",
+  description: "Removes Servers to Blacklist the Bot from(Owner Only)",
+  usage: "<server id>",
+  async execute(message, args) {
+    if (!isOwner(message.author.id)) return message.channel.send("Owner Only Command");
+    const [id] = args;
+    if (!id) return message.channel.send("Please specify a server id to remove the blacklist");
+    const { deletedCount } = await Blacklist.deleteMany({ Server: id });
+    return message.channel.send(deletedCount ? `Guild ${id} has been removed from blacklist` : "Server does not exist in database");
+  },
+};

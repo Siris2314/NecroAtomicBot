@@ -1,26 +1,24 @@
-const { CommandInteraction, Client, MessageEmbed } = require("discord.js");
+const { EmbedBuilder } = require("discord.js");
+const paginate = require("../../classes/paginator");
+const { chunk } = require("../../classes/util");
+
+const PAGE_SIZE = 25;
 
 module.exports = {
   name: "listbans",
   description: "Returns List of Bans in a Server",
-  permission: "BAN_MEMBERS",
-
+  permission: "BanMembers",
   run: async (client, interaction) => {
-    const fetchBans = interaction.guild.bans.fetch();
-    var amount = 1;
-    const bannedMembers = (await fetchBans)
-      .map(
-        (member) =>
-          `${amount++} **${member.user.username}** | (*${member.user.id}*)`
-      )
-      .join("\n");
-
-    const list = new MessageEmbed()
-      .setTitle(`Bans in ${interaction.guild.name}`)
-      .setDescription(`${bannedMembers}`)
-      .setFooter({text:`Amount: ${amount - 1}`})
-      .setTimestamp()
-      .setColor("RANDOM");
-    return interaction.followUp({ embeds: [list] });
+    const bans = [...(await interaction.guild.bans.fetch()).values()];
+    if (!bans.length) return interaction.followUp("Nobody is banned in this server");
+    const pages = chunk(bans, PAGE_SIZE).map((part, page) =>
+      new EmbedBuilder()
+        .setTitle(`Bans in ${interaction.guild.name}`)
+        .setDescription(part.map(({ user }, index) => `${page * PAGE_SIZE + index + 1} **${user.username}** | (*${user.id}*)`).join("\n"))
+        .setFooter({ text: `Amount: ${bans.length}` })
+        .setTimestamp()
+        .setColor("Random")
+    );
+    await paginate(interaction, pages);
   },
 };
