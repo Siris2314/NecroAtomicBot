@@ -139,7 +139,7 @@ class Queue {
       }
     }
     // YouTube often refuses servers in data centres, so look for the same song elsewhere.
-    const result = await ytdlp.streamFromSoundCloud(song.search ?? song.name);
+    const result = await ytdlp.streamFromSoundCloud(song.search ?? song.name, song.seconds);
     if (blocked && !this.warned) {
       this.warned = true;
       this.announce("YouTube is refusing this server right now, so I am playing the closest matches from SoundCloud.");

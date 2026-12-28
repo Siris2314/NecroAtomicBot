@@ -61,6 +61,21 @@ async function fromSpotify(url, requestedBy) {
   return { songs, playlist: { name: details.preview.title, thumbnail: details.preview.image } };
 }
 
+const simplify = (text) => text.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** Length of a song in seconds from Deezer's public search, or 0 when it is not clearly the same song. */
+async function findLength(name) {
+  try {
+    const { data = [] } = await getJSON("https://api.deezer.com/search", { query: { q: name, limit: 5 }, timeout: 5000 });
+    const wanted = ` ${simplify(name)} `;
+    const has = (text) => Boolean(simplify(text ?? "")) && wanted.includes(` ${simplify(text)} `);
+    return data.find((track) => has(track.artist?.name) && has(track.title_short ?? track.title))?.duration ?? 0;
+  } catch (error) {
+    console.error("[music] Deezer:", error.message);
+    return 0;
+  }
+}
+
 /**
  * YouTube still tells a refused server the title of a video through its public preview service.
  * The player uses that title to find the song on SoundCloud.
@@ -73,12 +88,14 @@ async function fromPreview(url, requestedBy) {
   const name = cleanName(title);
   // YouTube names the channels it makes for artists "Artist - Topic", and their titles leave the artist out.
   const artist = channel.match(/^(.+) - Topic$/)?.[1];
+  const fullName = artist ? `${artist} - ${name}` : name;
+  const seconds = await findLength(fullName);
   return {
-    name: artist ? `${artist} - ${name}` : name,
+    name: fullName,
     author: artist ?? channel,
     url: url.href,
-    seconds: 0,
-    duration: "Unknown",
+    seconds,
+    duration: seconds ? formatSeconds(seconds) : "Unknown",
     thumbnail: thumbnail ?? null,
     youtubeBlocked: true,
     requestedBy,
