@@ -26,7 +26,7 @@ module.exports = {
       image = await ai.draw(`${query}, ${style.toLowerCase()} style`);
     } catch (error) {
       console.error("art:", error.message);
-      return interaction.followUp("The picture could not be made. The free monthly allowance may be used up.");
+      return interaction.followUp("The picture could not be made. The Hugging Face account may be out of credits.");
     }
     return interaction.followUp({
       embeds: [

@@ -23,7 +23,7 @@ module.exports = {
       return await interaction.followUp({ files: [{ attachment: image, name: "diffusion.png" }] });
     } catch (error) {
       console.error("diffusion:", error.message);
-      return interaction.followUp("The picture could not be made. The free monthly allowance may be used up.");
+      return interaction.followUp("The picture could not be made. The Hugging Face account may be out of credits.");
     }
   },
 };

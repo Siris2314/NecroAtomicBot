@@ -1,4 +1,4 @@
-// Hugging Face Inference Providers (needs the "hf" token; the free plan has a small monthly allowance).
+// Hugging Face Inference Providers (needs the "hf" token; free accounts have to buy credits first).
 const { getJSON, getBuffer } = require("./http");
 
 const ROUTER = "https://router.huggingface.co";
@@ -34,6 +34,6 @@ const draw = (prompt, { model = IMAGE_MODEL, avoid } = {}) =>
     timeout: 120_000,
   });
 
-const MISSING_KEY = "This command needs a free token from https://huggingface.co/settings/tokens in the `hf` setting.";
+const MISSING_KEY = "This command needs a token from https://huggingface.co/settings/tokens in the `hf` setting, and paid credits on that account.";
 
 module.exports = { MISSING_KEY, enabled, chat, describe, draw };

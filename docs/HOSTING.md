@@ -125,5 +125,5 @@ The bot then plays the closest match from SoundCloud and says so. To get YouTube
 | `The bot token is not valid` | Copy a new token from the developer portal into `.env`. |
 | `Discord refused the login` | Switch on the three privileged intents (step 1). |
 | Slash commands do not appear | Use the invite link from step 1 again, then restart Discord. |
-| A command says it needs a key | That command uses an outside service. `example.env` lists where to get each free key. |
+| A command says it needs a key | That command uses an outside service. `example.env` lists where to get each key. |
 | Music joins but stays silent | Update the bot, then check the log for lines with `[music]`. |
