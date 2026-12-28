@@ -85,6 +85,7 @@ async function info(target, args = []) {
     const child = spawn(binary, [...baseArgs(), ...trust, "-J", ...args, "--", target], {
       env, stdio: ["ignore", "pipe", "pipe"], timeout: 60_000, windowsHide: true,
     });
+    lowerPriority(child);
     const out = [];
     let stderr = "";
     child.stdout.on("data", (data) => out.push(data));
@@ -113,7 +114,7 @@ const ffmpegPath = (() => {
 })();
 
 /**
- * Streams a URL as raw 48 kHz stereo audio.
+ * Streams a URL, or the first one of a list that works, as raw 48 kHz stereo audio.
  * Resolves when the first audio arrives, rejects when there is none.
  * @returns {Promise<{ stream: import("node:stream").Readable, stop: () => void }>}
  */
@@ -125,7 +126,7 @@ async function stream(target, { args = [], format = "bestaudio[acodec=opus]/best
   const folder = mkdtempSync(path.join(os.tmpdir(), "necro-music-"));
   const source = spawn(
     binary,
-    [...baseArgs(), ...trust, "--quiet", "--no-playlist", "-f", format, ...args, "-o", "-", "--", target],
+    [...baseArgs(), ...trust, "--quiet", "--no-playlist", "-f", format, ...args, "-o", "-", "--", ...[target].flat()],
     {
       cwd: folder,
       env: { ...env, TMPDIR: folder, TEMP: folder, TMP: folder },
@@ -133,6 +134,7 @@ async function stream(target, { args = [], format = "bestaudio[acodec=opus]/best
       windowsHide: true,
     }
   );
+  lowerPriority(source);
   const decoder = spawn(
     ffmpegPath,
     ["-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-vn", "-f", "s16le", "-ar", "48000", "-ac", "2", "pipe:1"],
@@ -193,31 +195,50 @@ const OTHER_VERSIONS = [
   "remix", "cover", "edit", "bootleg", "mashup", "karaoke", "instrumental", "nightcore", "slowed", "sped", "reverb", "live", "tutorial", "type beat",
 ];
 
-/** yt-dlp filter for results with the right length that are not another version, unless that version was asked for. */
-function originalFilter(text, seconds) {
-  const unwanted = OTHER_VERSIONS.filter((word) => !new RegExp(`\\b${word}\\b`, "i").test(text));
-  const margin = Math.max(5, Math.round(seconds * 0.04));
-  return [
-    `title!~='(?i)\\b(${unwanted.join("|")})\\b'`,
-    ...(seconds ? [`duration>=${seconds - margin}`, `duration<=${seconds + margin}`] : []),
-  ].join(" & ");
+const words = (text) => text.toLowerCase().normalize("NFKD").match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/**
+ * Sorts search results by how well they fit: the words of the title, the length, and whether they are
+ * another version that was not asked for. SoundCloud's own order decides between similar ones.
+ */
+function rank(entries, text, seconds = 0) {
+  const wanted = [...new Set(words(text))];
+  const isOther = new RegExp(`\\b(${OTHER_VERSIONS.filter((word) => !new RegExp(`\\b${word}\\b`, "i").test(text)).join("|")})\\b`, "i");
+  const score = (entry, index) => {
+    const title = entry.title ?? "";
+    const has = new Set(words(`${title} ${entry.uploader ?? ""}`));
+    const missing = wanted.length ? wanted.filter((word) => !has.has(word)).length / wanted.length : 0;
+    const difference = seconds && entry.duration ? Math.min(1, Math.abs(entry.duration - seconds) / seconds) : 0;
+    return missing + difference + (isOther.test(title) ? 0.4 : 0) + index * 0.02;
+  };
+  return entries
+    .map((entry, index) => ({ entry, score: score(entry, index) }))
+    .sort((a, b) => a.score - b.score)
+    .map(({ entry }) => entry);
 }
 
 /**
  * Plays the best match on SoundCloud, skipping songs that are protected or only offered as a 30 second preview.
- * Looks for the original first, and takes any version when there is none.
  * @param {string} text artist and title
  * @param {number} [seconds] length of the song, when it is known
  */
 async function streamFromSoundCloud(text, seconds = 0) {
-  const format = "bestaudio[format_id!*=preview]/best[format_id!*=preview]";
-  // With "-o -" yt-dlp prints to stderr, so the title does not end up in the audio.
-  const args = ["--ignore-errors", "--max-downloads", "1", "--print", "before_dl:FOUND %(duration_string|Unknown)s %(title)s"];
-  try {
-    return await stream(`scsearch10:${text}`, { args: [...args, "--match-filters", originalFilter(text, seconds)], format });
-  } catch {
-    return retryOnce(() => stream(`scsearch5:${text}`, { args, format }));
-  }
+  const { entries = [] } = await retryOnce(() => info(`scsearch10:${text}`, ["--flat-playlist"]));
+  const urls = rank(entries.filter((entry) => entry?.url), text, seconds).map((entry) => entry.url);
+  if (!urls.length) throw new Error("SoundCloud does not have this song either");
+  // yt-dlp goes through the list and stops after the first song that it can play.
+  // With "-o -" it prints to stderr, so the title does not end up in the audio.
+  return stream(urls, {
+    args: ["--ignore-errors", "--max-downloads", "1", "--print", "before_dl:FOUND %(duration_string|Unknown)s %(title)s"],
+    format: "bestaudio[format_id!*=preview]/best[format_id!*=preview]",
+  });
 }
 
-module.exports = { ensure, info, stream, streamFromSoundCloud, originalFilter, retryOnce, ffmpegPath, DATA_DIR, YtDlpError };
+/** Lets the bot itself go first on a small server, because Discord waits only 3 seconds for an answer. */
+function lowerPriority(child) {
+  try {
+    if (child.pid) os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
+  } catch { /* not allowed here, or already stopped */ }
+}
+
+module.exports = { ensure, info, stream, streamFromSoundCloud, rank, retryOnce, ffmpegPath, DATA_DIR, YtDlpError };
