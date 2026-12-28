@@ -184,7 +184,12 @@ class Queue {
     this.current = { resource, stop: source.stop };
     this.audio.play(resource);
     // A SoundCloud match can be another version, so show what is really playing.
-    const shown = source.found ? { ...song, name: `${source.found.title} (SoundCloud)`, duration: source.found.duration } : song;
+    const { found } = source;
+    const length = found?.duration.split(":").reduce((total, part) => total * 60 + Number(part), 0);
+    const isOther = song.seconds && length && Math.abs(length - song.seconds) > song.seconds * 0.15;
+    const shown = found
+      ? { ...song, name: `${found.title} (SoundCloud${isOther ? ", probably another version" : ""})`, duration: found.duration }
+      : song;
     this.announce(this.songEmbed("**Now Playing**", shown));
   }
 

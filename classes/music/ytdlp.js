@@ -192,8 +192,8 @@ async function retryOnce(run) {
 }
 
 const OTHER_VERSIONS = [
-  "remix", "cover", "edit", "bootleg", "mashup", "flip", "karaoke", "instrumental", "acapella", "freestyle", "parody", "nightcore",
-  "slowed", "sped", "reverb", "bass boosted", "8-?d", "live", "tutorial", "type beat", "(?<!original |extended )mix",
+  "remix", "cover", "edit", "bootleg", "mashup", "vs", "flip", "karaoke", "instrumental", "acapella", "freestyle", "parody", "nightcore",
+  "slowed", "sped", "speed", "reverb", "bass boosted", "8-?d", "live", "tutorial", "type beat", "(?<!original |extended )mix",
 ];
 
 const words = (text) => text.toLowerCase().normalize("NFKD").match(/[\p{L}\p{N}]+/gu) ?? [];
