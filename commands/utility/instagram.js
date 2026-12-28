@@ -22,9 +22,9 @@ module.exports = {
       });
       user = data.user;
     } catch (error) {
-      // Instagram often refuses servers that are not logged in.
+      // Instagram only answers requests with a login since 2026.
       console.error("instagram:", error.message);
-      return message.channel.send(`Instagram did not answer me. Here is the profile: ${url}`);
+      return message.channel.send(`Instagram does not show profile details to bots any more. Here is the profile: ${url}`);
     }
     if (!user) return message.channel.send("Couldnt look into user");
 
