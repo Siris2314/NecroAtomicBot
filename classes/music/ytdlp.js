@@ -192,7 +192,8 @@ async function retryOnce(run) {
 }
 
 const OTHER_VERSIONS = [
-  "remix", "cover", "edit", "bootleg", "mashup", "karaoke", "instrumental", "nightcore", "slowed", "sped", "reverb", "live", "tutorial", "type beat",
+  "remix", "cover", "edit", "bootleg", "mashup", "flip", "karaoke", "instrumental", "acapella", "freestyle", "parody", "nightcore",
+  "slowed", "sped", "reverb", "bass boosted", "8-?d", "live", "tutorial", "type beat", "(?<!original |extended )mix",
 ];
 
 const words = (text) => text.toLowerCase().normalize("NFKD").match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -209,7 +210,7 @@ function rank(entries, text, seconds = 0) {
     const has = new Set(words(`${title} ${entry.uploader ?? ""}`));
     const missing = wanted.length ? wanted.filter((word) => !has.has(word)).length / wanted.length : 0;
     const difference = seconds && entry.duration ? Math.min(1, Math.abs(entry.duration - seconds) / seconds) : 0;
-    return missing + difference + (isOther.test(title) ? 0.4 : 0) + index * 0.02;
+    return missing + 2 * difference + (isOther.test(title) ? 0.4 : 0) + index * 0.005;
   };
   return entries
     .map((entry, index) => ({ entry, score: score(entry, index) }))
