@@ -1,6 +1,7 @@
 // Turns what a member typed (a link or a search) into songs for the queue.
 const spotify = require("spotify-url-info")(fetch);
 const ytdlp = require("./ytdlp");
+const { getJSON } = require("../http");
 const { formatSeconds } = require("../util");
 
 const MAX_PLAYLIST = 200;
@@ -60,10 +61,46 @@ async function fromSpotify(url, requestedBy) {
   return { songs, playlist: { name: details.preview.title, thumbnail: details.preview.image } };
 }
 
+/**
+ * YouTube still tells a refused server the title of a video through its public preview service.
+ * The player uses that title to find the song on SoundCloud.
+ */
+async function fromPreview(url, requestedBy) {
+  const { title, author_name: channel = "", thumbnail_url: thumbnail } = await getJSON("https://www.youtube.com/oembed", {
+    query: { format: "json", url: url.href },
+  });
+  if (!title) throw new Error("YouTube sent no title");
+  const name = cleanName(title);
+  // YouTube names the channels it makes for artists "Artist - Topic", and their titles leave the artist out.
+  const artist = channel.match(/^(.+) - Topic$/)?.[1];
+  return {
+    name: artist ? `${artist} - ${name}` : name,
+    author: artist ?? channel,
+    url: url.href,
+    seconds: 0,
+    duration: "Unknown",
+    thumbnail: thumbnail ?? null,
+    youtubeBlocked: true,
+    requestedBy,
+  };
+}
+
 async function fromLink(url, requestedBy) {
   const isPlaylist =
     url.pathname === "/playlist" || url.pathname.includes("/sets/") || (url.searchParams.has("list") && !url.searchParams.has("v") && !/youtu\.be$/.test(url.hostname));
-  const data = await ytdlp.info(url.href, isPlaylist ? ["--flat-playlist", "--playlist-end", String(MAX_PLAYLIST)] : ["--no-playlist"]);
+  let data;
+  try {
+    data = await ytdlp.info(url.href, isPlaylist ? ["--flat-playlist", "--playlist-end", String(MAX_PLAYLIST)] : ["--no-playlist"]);
+  } catch (error) {
+    if (!error.blocked || !YOUTUBE_HOSTS.test(url.hostname)) throw error;
+    console.error(`[music] ${url.href}: ${error.message}`);
+    if (isPlaylist) throw new UserError("YouTube is refusing this server right now, so I cannot open that playlist. A Spotify playlist may still work.");
+    const song = await fromPreview(url, requestedBy).catch((reason) => {
+      console.error("[music] YouTube preview:", reason.message);
+      throw new UserError("YouTube is refusing this server right now, so I cannot open that video. Please try a SoundCloud link.");
+    });
+    return { songs: [song] };
+  }
   if (!data.entries) return { songs: [toSong(data, requestedBy)] };
   const songs = data.entries.filter(isPlayable).map((entry) => toSong(entry, requestedBy));
   return { songs, playlist: { name: data.title ?? "Playlist", thumbnail: data.thumbnails?.at(-1)?.url ?? songs[0]?.thumbnail } };
@@ -106,7 +143,7 @@ async function search(text, limit = 10, requestedBy = null) {
   } catch (error) {
     console.error("[music] YouTube search failed:", error.message);
   }
-  return run("scsearch");
+  return ytdlp.retryOnce(() => run("scsearch"));
 }
 
 module.exports = { resolve, search, cleanName, parseUrl, UserError };
