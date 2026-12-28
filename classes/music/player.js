@@ -140,12 +140,11 @@ class Queue {
       }
     }
     // YouTube often refuses servers in data centres, so look for the same song elsewhere.
-    const result = await streamMatch(song.search ?? song.name, song.seconds);
     if (blocked && !this.warned) {
       this.warned = true;
-      this.announce("YouTube is refusing this server right now, so I am playing the closest matches from SoundCloud and Audius.");
+      this.announce("YouTube is refusing this server right now, so I am looking for the closest matches on SoundCloud and Audius. This can take a while.");
     }
-    return result;
+    return streamMatch(song.search ?? song.name, song.seconds);
   }
 
   async play() {
