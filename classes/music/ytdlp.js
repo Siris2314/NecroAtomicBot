@@ -3,7 +3,8 @@
 const { spawn, spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
-const { existsSync } = require("node:fs");
+const { existsSync, mkdtempSync, rm } = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { forYtDlp } = require("../certificates");
 const { getBuffer, getText } = require("../http");
@@ -41,7 +42,7 @@ async function update() {
 
 /** Makes sure yt-dlp is present and returns its path. */
 async function ensure() {
-  if (process.env.YTDLP_PATH) return process.env.YTDLP_PATH;
+  if (process.env.YTDLP_PATH) return path.resolve(process.env.YTDLP_PATH);
   if (Date.now() - checkedAt > DAY) {
     pending ??= update()
       .then(() => { checkedAt = Date.now(); })
@@ -59,7 +60,7 @@ async function ensure() {
 }
 
 function baseArgs() {
-  const cookies = process.env.YTDLP_COOKIES || path.join(DATA_DIR, "cookies.txt");
+  const cookies = path.resolve(process.env.YTDLP_COOKIES || path.join(DATA_DIR, "cookies.txt"));
   return [
     "--ignore-config", "--no-warnings", "--no-progress",
     "--js-runtimes", `node:${process.execPath}`,
@@ -119,10 +120,18 @@ const ffmpegPath = (() => {
 async function stream(target, { args = [], format = "bestaudio[acodec=opus]/bestaudio/best" } = {}) {
   const binary = await ensure();
   const { args: trust, env } = forYtDlp();
+  // Songs that come in pieces are put together in the working folder, under the same names every time.
+  // yt-dlp also unpacks itself into the temporary folder.
+  const folder = mkdtempSync(path.join(os.tmpdir(), "necro-music-"));
   const source = spawn(
     binary,
     [...baseArgs(), ...trust, "--quiet", "--no-playlist", "-f", format, ...args, "-o", "-", "--", target],
-    { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true }
+    {
+      cwd: folder,
+      env: { ...env, TMPDIR: folder, TEMP: folder, TMP: folder },
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    }
   );
   const decoder = spawn(
     ffmpegPath,
@@ -130,9 +139,15 @@ async function stream(target, { args = [], format = "bestaudio[acodec=opus]/best
     { stdio: ["pipe", "pipe", "pipe"], windowsHide: true }
   );
   const stop = () => {
-    source.kill("SIGKILL");
+    // SIGKILL would only reach the program that unpacks yt-dlp, and leave yt-dlp itself running.
+    source.kill("SIGTERM");
+    source.stdout.destroy();
     decoder.kill("SIGKILL");
   };
+
+  const cleanUp = () => rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }, () => {});
+  source.once("close", cleanUp);
+  source.once("error", cleanUp);
 
   let stderr = "";
   source.stderr.on("data", (data) => { stderr = (stderr + data).slice(-8000); });
@@ -154,7 +169,8 @@ async function stream(target, { args = [], format = "bestaudio[acodec=opus]/best
     decoder.stdout.once("readable", () => {
       if (!decoder.stdout.readableLength) return; // ended without audio: "close" reports the reason
       clearTimeout(timer);
-      resolve({ stream: decoder.stdout, stop });
+      const [, duration, title] = stderr.match(/^FOUND (\S+) (.+)$/m) ?? [];
+      resolve({ stream: decoder.stdout, stop, found: title ? { title, duration } : null });
     });
     decoder.once("close", () => {
       // stderr of yt-dlp can arrive a moment after ffmpeg has stopped
@@ -173,10 +189,12 @@ async function retryOnce(run) {
   }
 }
 
-/** Plays the best match on SoundCloud, skipping songs that it only offers as a 30 second preview. */
+/** Plays the best match on SoundCloud, skipping songs that are protected or only offered as a 30 second preview. */
 function streamFromSoundCloud(text) {
   const format = "bestaudio[format_id!*=preview]/best[format_id!*=preview]";
-  return retryOnce(() => stream(`scsearch5:${text}`, { args: ["--ignore-errors", "--max-downloads", "1"], format }));
+  // With "-o -" yt-dlp prints to stderr, so the title does not end up in the audio.
+  const args = ["--ignore-errors", "--max-downloads", "1", "--print", "before_dl:FOUND %(duration_string|Unknown)s %(title)s"];
+  return retryOnce(() => stream(`scsearch5:${text}`, { args, format }));
 }
 
 module.exports = { ensure, info, stream, streamFromSoundCloud, retryOnce, ffmpegPath, DATA_DIR, YtDlpError };

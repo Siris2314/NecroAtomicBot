@@ -142,7 +142,7 @@ class Queue {
     const result = await ytdlp.streamFromSoundCloud(song.search ?? song.name);
     if (blocked && !this.warned) {
       this.warned = true;
-      this.announce("YouTube is refusing this server right now, so I am playing the closest match from SoundCloud.");
+      this.announce("YouTube is refusing this server right now, so I am playing the closest matches from SoundCloud.");
     }
     return result;
   }
@@ -183,7 +183,9 @@ class Queue {
     resource.volume.setVolume(this.volume / 100);
     this.current = { resource, stop: source.stop };
     this.audio.play(resource);
-    this.announce(this.songEmbed("**Now Playing**", song));
+    // A SoundCloud match can be another version, so show what is really playing.
+    const shown = source.found ? { ...song, name: `${source.found.title} (SoundCloud)`, duration: source.found.duration } : song;
+    this.announce(this.songEmbed("**Now Playing**", shown));
   }
 
   stopCurrent() {
