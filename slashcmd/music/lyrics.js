@@ -1,5 +1,6 @@
 const { EmbedBuilder } = require("discord.js");
-const { requireQueue } = require("../../classes/music/helpers");
+const { COLOR, bold } = require("../../classes/music/embeds");
+const { refuse, requireQueue } = require("../../classes/music/helpers");
 const paginate = require("../../classes/paginator");
 const { getJSON } = require("../../classes/http");
 const { chunk, truncate } = require("../../classes/util");
@@ -22,14 +23,14 @@ module.exports = {
     if (!queue) return;
     const song = queue.nowPlaying;
     const result = await findLyrics(song).catch(() => null);
-    if (!result) return interaction.followUp(`Could not find lyrics for ${song.name}`);
+    if (!result) return refuse(interaction, `I found no lyrics for ${bold(song.name)}`);
 
     const pages = chunk(result.plainLyrics.split("\n"), LINES_PER_PAGE).map((lines) =>
       new EmbedBuilder()
-        .setTitle(truncate(`Lyrics for ${result.artistName} - ${result.trackName}`, 256))
+        .setAuthor({ name: "🎤 Lyrics" })
+        .setTitle(truncate(`${result.artistName} - ${result.trackName}`, 256))
         .setDescription(truncate(lines.join("\n"), 4096) || "\u200b")
-        .setTimestamp()
-        .setColor("#F0EAD6")
+        .setColor(COLOR)
     );
     await paginate(interaction, pages, { time: 10 * 60_000 });
   },

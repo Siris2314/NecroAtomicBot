@@ -1,5 +1,5 @@
 const { ApplicationCommandOptionType } = require("discord.js");
-const { requireQueue } = require("../../classes/music/helpers");
+const { answer, requireQueue } = require("../../classes/music/helpers");
 
 module.exports = {
   name: "volume",
@@ -19,6 +19,6 @@ module.exports = {
     if (!queue) return;
     const volume = interaction.options.getNumber("volume");
     queue.setVolume(volume);
-    await interaction.followUp(`Volume has been changed to **${volume}**`);
+    await answer(interaction, `${volume ? "🔊" : "🔇"} Volume is now **${volume}**`);
   },
 };

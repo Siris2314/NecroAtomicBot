@@ -1,4 +1,5 @@
-const { requireQueue } = require("../../classes/music/helpers");
+const { bold } = require("../../classes/music/embeds");
+const { answer, refuse, requireQueue } = require("../../classes/music/helpers");
 
 module.exports = {
   name: "shuffle",
@@ -6,8 +7,8 @@ module.exports = {
   run: async (client, interaction) => {
     const queue = await requireQueue(client, interaction);
     if (!queue) return;
-    if (queue.songs.length === 1) return interaction.followUp("Cannot Shuffle with only one song in queue");
+    if (queue.songs.length === 1) return refuse(interaction, "There is only one song in the queue.");
     queue.shuffle();
-    await interaction.followUp(`Shuffled the queue. Next song: ${queue.songs[1].name}`);
+    await answer(interaction, `🔀 Shuffled the queue. Up next: ${bold(queue.songs[1].name)}`);
   },
 };

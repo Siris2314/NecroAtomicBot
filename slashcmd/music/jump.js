@@ -1,5 +1,6 @@
 const { ApplicationCommandOptionType } = require("discord.js");
-const { requireQueue } = require("../../classes/music/helpers");
+const { bold } = require("../../classes/music/embeds");
+const { answer, refuse, requireQueue } = require("../../classes/music/helpers");
 
 module.exports = {
   name: "jump",
@@ -17,9 +18,9 @@ module.exports = {
     const queue = await requireQueue(client, interaction);
     if (!queue) return;
     const index = interaction.options.getInteger("index");
-    if (index === 1) return interaction.followUp("You are already playing the first song");
-    if (index > queue.songs.length) return interaction.followUp(`Index ${index} is out of range`);
+    if (index === 1) return refuse(interaction, "That song is already playing.");
+    if (index > queue.songs.length) return refuse(interaction, `There is no song number ${index}. The queue has ${queue.songs.length}.`);
     queue.skip(index - 1);
-    await interaction.followUp(`Now Playing: ${queue.nowPlaying.name}`);
+    await answer(interaction, `⏭️ Jumped to ${bold(queue.nowPlaying.name)}`);
   },
 };

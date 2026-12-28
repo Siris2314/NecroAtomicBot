@@ -1,5 +1,6 @@
 const { ApplicationCommandOptionType } = require("discord.js");
-const { requireQueue } = require("../../classes/music/helpers");
+const { bold } = require("../../classes/music/embeds");
+const { answer, refuse, requireQueue } = require("../../classes/music/helpers");
 
 module.exports = {
   name: "removesong",
@@ -17,8 +18,8 @@ module.exports = {
     const queue = await requireQueue(client, interaction);
     if (!queue) return;
     const number = interaction.options.getInteger("number");
-    if (number > queue.songs.length) return interaction.followUp(`Index ${number} is out of range`);
+    if (number > queue.songs.length) return refuse(interaction, `There is no song number ${number}. The queue has ${queue.songs.length}.`);
     const song = queue.remove(number - 1);
-    await interaction.followUp(`Removed Song ${song.name} from queue`);
+    await answer(interaction, `🗑️ Removed ${bold(song.name)} from the queue`);
   },
 };
