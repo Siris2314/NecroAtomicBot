@@ -1,6 +1,7 @@
 const { ApplicationCommandOptionType } = require("discord.js");
 const Schema = require("../../schemas/queueSchema");
-const { requireQueue } = require("../../classes/music/helpers");
+const { bold, count, safe } = require("../../classes/music/embeds");
+const { answer, refuse, requireQueue } = require("../../classes/music/helpers");
 
 const MAX_SONGS = 30;
 const MAX_QUEUES = 10;
@@ -21,15 +22,15 @@ module.exports = {
     const queue = await requireQueue(client, interaction);
     if (!queue) return;
     const name = interaction.options.getString("name");
-    if (queue.songs.length === 1) return interaction.followUp("Cannot Save Queues with 1 Song");
-    if (queue.songs.length > MAX_SONGS) return interaction.followUp(`Queue is too long to save (max ${MAX_SONGS} songs)`);
+    if (queue.songs.length === 1) return refuse(interaction, "Add at least two songs before you save the queue.");
+    if (queue.songs.length > MAX_SONGS) return refuse(interaction, `This queue is too long to save. The limit is ${MAX_SONGS} songs.`);
 
     const key = { Guild: interaction.guildId, Name: name };
     const others = await Schema.countDocuments({ Guild: interaction.guildId, Name: { $ne: name } });
-    if (others >= MAX_QUEUES) return interaction.followUp(`This server already has ${MAX_QUEUES} saved queues`);
+    if (others >= MAX_QUEUES) return refuse(interaction, `This server already has ${MAX_QUEUES} saved queues.`);
 
     await Schema.deleteMany(key);
     await Schema.create({ ...key, Queue: queue.songs.map(({ requestedBy, ...song }) => song) });
-    await interaction.followUp(`Saved queue ${name}, to load this queue, use /loadqueue ${name}`);
+    await answer(interaction, `💾 Saved ${bold(name)} with ${count(queue.songs.length)}. Play it again with \`/loadqueue\` and the name ${safe(name, 50)}.`);
   },
 };

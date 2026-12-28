@@ -1,4 +1,5 @@
-const { requireQueue } = require("../../classes/music/helpers");
+const { bold } = require("../../classes/music/embeds");
+const { answer, refuse, requireQueue } = require("../../classes/music/helpers");
 
 module.exports = {
   name: "skip",
@@ -6,8 +7,9 @@ module.exports = {
   run: async (client, interaction) => {
     const queue = await requireQueue(client, interaction);
     if (!queue) return;
-    if (queue.songs.length === 1) return interaction.followUp("Cannot Skip with only one song in queue");
+    if (queue.songs.length === 1) return refuse(interaction, "There is no other song in the queue. Use `/stop` to end the music.");
+    const { name } = queue.playing;
     queue.skip();
-    await interaction.followUp(`Now Playing: ${queue.nowPlaying.name}`);
+    await answer(interaction, `⏭️ Skipped ${bold(name)}`);
   },
 };

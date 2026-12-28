@@ -1,4 +1,5 @@
-const { requireQueue } = require("../../classes/music/helpers");
+const { bold } = require("../../classes/music/embeds");
+const { answer, refuse, requireQueue } = require("../../classes/music/helpers");
 
 module.exports = {
   name: "pause",
@@ -6,8 +7,8 @@ module.exports = {
   run: async (client, interaction) => {
     const queue = await requireQueue(client, interaction);
     if (!queue) return;
-    if (queue.paused) return interaction.followUp("The music is already paused");
+    if (queue.paused) return refuse(interaction, "The music is already paused.");
     queue.setPaused(true);
-    await interaction.followUp(`Paused Music in <#${queue.channelId}>`);
+    await answer(interaction, `⏸️ Paused ${bold(queue.playing.name)}`);
   },
 };

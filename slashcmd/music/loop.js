@@ -1,7 +1,7 @@
 const { ApplicationCommandOptionType } = require("discord.js");
-const { requireQueue } = require("../../classes/music/helpers");
+const { answer, requireQueue } = require("../../classes/music/helpers");
 
-const NAMES = ["off", "Song", "Queue"];
+const ANSWERS = ["➡️ Loop is off.", "🔂 Repeating the current song.", "🔁 Repeating the whole queue."];
 
 module.exports = {
   name: "loop",
@@ -24,6 +24,6 @@ module.exports = {
     if (!queue) return;
     const mode = Number(interaction.options.getString("choice"));
     queue.setRepeatMode(mode);
-    await interaction.followUp(`Repeat Mode set to ${NAMES[mode]}`);
+    await answer(interaction, ANSWERS[mode]);
   },
 };

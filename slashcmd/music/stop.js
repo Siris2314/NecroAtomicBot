@@ -1,4 +1,4 @@
-const { requireQueue } = require("../../classes/music/helpers");
+const { answer, requireQueue } = require("../../classes/music/helpers");
 
 module.exports = {
   name: "stop",
@@ -8,6 +8,6 @@ module.exports = {
     if (!queue) return;
     const { channelId } = queue;
     queue.stop();
-    await interaction.followUp(`Stopped Music and Disconnected from <#${channelId}>`);
+    await answer(interaction, `⏹️ Stopped the music and left <#${channelId}>`);
   },
 };

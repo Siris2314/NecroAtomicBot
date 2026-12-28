@@ -1,4 +1,11 @@
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
+const { note, problem } = require("./embeds");
+
+/** Answers a (deferred) command. A second answer replaces the first, so every command leaves one message. */
+const answer = (interaction, content) =>
+  interaction.editReply({ embeds: [typeof content === "string" ? note(content) : content], components: [] });
+
+const refuse = (interaction, text) => answer(interaction, problem(text));
 
 /**
  * Returns the queue the member may control, or answers the interaction and returns null.
@@ -6,16 +13,16 @@ const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
 async function requireQueue(client, interaction) {
   const channel = interaction.member.voice.channel;
   if (!channel) {
-    await interaction.followUp("Must be in VC to use command");
+    await refuse(interaction, "Join a voice channel first.");
     return null;
   }
   const queue = client.player.getQueue(interaction.guildId);
   if (!queue?.nowPlaying) {
-    await interaction.followUp(`No Songs Playing in ${channel}`);
+    await refuse(interaction, "Nothing is playing right now. Start a song with `/play`.");
     return null;
   }
   if (queue.channelId !== channel.id) {
-    await interaction.followUp(`I am playing in <#${queue.channelId}>. Join that channel to control the music.`);
+    await refuse(interaction, `I am playing in <#${queue.channelId}>. Join that channel to control the music.`);
     return null;
   }
   return queue;
@@ -25,34 +32,33 @@ async function requireQueue(client, interaction) {
 async function requireVoice(client, interaction) {
   const channel = interaction.member.voice.channel;
   if (!channel) {
-    await interaction.followUp("Must be in VC to play command");
+    await refuse(interaction, "Join a voice channel first.");
     return false;
   }
   const queue = client.player.getQueue(interaction.guildId);
   if (queue?.nowPlaying && queue.channelId && queue.channelId !== channel.id) {
-    await interaction.followUp(`I am already playing in <#${queue.channelId}>.`);
+    await refuse(interaction, `I am already playing in <#${queue.channelId}>.`);
     return false;
   }
   return true;
 }
 
-const controls = () =>
+const controls = (queue) =>
   new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId("music:pause").setEmoji("⏸️").setStyle(ButtonStyle.Danger),
-    new ButtonBuilder().setCustomId("music:resume").setEmoji("▶️").setStyle(ButtonStyle.Primary),
-    new ButtonBuilder().setCustomId("music:skip").setEmoji("⏭️").setStyle(ButtonStyle.Primary)
+    queue.paused
+      ? new ButtonBuilder().setCustomId("music:resume").setEmoji("▶️").setStyle(ButtonStyle.Success)
+      : new ButtonBuilder().setCustomId("music:pause").setEmoji("⏸️").setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId("music:skip").setEmoji("⏭️").setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId("music:loop").setEmoji(queue.repeatMode === 1 ? "🔂" : "🔁").setStyle(queue.repeatMode ? ButtonStyle.Success : ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId("music:queue").setEmoji("📜").setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId("music:stop").setEmoji("⏹️").setStyle(ButtonStyle.Danger)
   );
-
-function progressBar(played, total, size = 18) {
-  const position = total ? Math.min(size - 1, Math.round((played / total) * size)) : 0;
-  return `${"▬".repeat(position)}🔘${"▬".repeat(size - 1 - position)}`;
-}
 
 /** Answers with the message of expected errors and logs the others. */
 async function reportError(interaction, error) {
   if (error.constructor.name !== "UserError") console.error("[music]", error);
   const text = error.constructor.name === "UserError" ? error.message : `I could not load that: ${error.message}`;
-  await interaction.followUp({ content: text.slice(0, 1900), allowedMentions: { parse: [] } }).catch(() => {});
+  await refuse(interaction, text.slice(0, 1900)).catch(() => {});
 }
 
-module.exports = { requireQueue, requireVoice, controls, progressBar, reportError };
+module.exports = { answer, refuse, requireQueue, requireVoice, controls, reportError };

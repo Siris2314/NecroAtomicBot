@@ -2,15 +2,16 @@ const {
   AudioPlayerStatus, NoSubscriberBehavior, StreamType, VoiceConnectionDisconnectReason, VoiceConnectionStatus,
   createAudioPlayer, createAudioResource, entersState,
 } = require("@discordjs/voice");
-const { EmbedBuilder, MessageFlags } = require("discord.js");
+const { MessageFlags } = require("discord.js");
 const { streamDirect } = require("./direct");
+const { LOOP_NAMES, addedCard, bold, count, note, nowPlayingCard, playedCard, playlistCard, problem, queuePages } = require("./embeds");
+const { answer, controls } = require("./helpers");
 const { streamMatch } = require("./matches");
 const resolver = require("./resolver");
 const { connect } = require("./voice");
 const ytdlp = require("./ytdlp");
 const { formatSeconds, shuffle, truncate } = require("../util");
 
-const COLOR = "#2f3136";
 const IDLE_TIME = 10 * 60_000;
 const EMPTY_TIME = 30_000;
 const REPEAT = { OFF: 0, SONG: 1, QUEUE: 2 };
@@ -27,6 +28,9 @@ class Queue {
     this.destroyed = false;
     this.failures = 0;
     this.current = null; // { resource, stop } of the running song
+    this.match = null; // { song, shown } when another site plays the song
+    this.loading = null; // the command whose answer turns into the first card
+    this.card = null; // { song, message, over } of the song that is playing
     this.turn = 0; // goes up with every song change, so that late results of skipped songs are ignored
 
     this.audio = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Play } });
@@ -85,39 +89,53 @@ class Queue {
     });
   }
 
-  /** Adds songs and starts playing when nothing is on. */
-  add(songs, playlist) {
+  /** What is really playing, which can be a match from another site. */
+  get playing() { return this.match?.song === this.nowPlaying ? this.match.shown : this.nowPlaying; }
+
+  /** Adds songs, answers the command, and starts playing when nothing is on. */
+  add(songs, playlist, interaction) {
     const wasEmpty = this.songs.length === 0;
     this.songs.push(...songs);
-    if (playlist) {
-      this.announce(
-        new EmbedBuilder()
-          .setTitle("**Playlist Added**")
-          .addFields(
-            { name: "Playlist Name", value: truncate(playlist.name, 1024) },
-            { name: "Number of Songs", value: String(songs.length) }
-          )
-          .setThumbnail(playlist.thumbnail ?? null)
-      );
-    } else if (!wasEmpty) {
-      this.announce(this.songEmbed("**Added Song to Queue**", songs[0]));
+    let reply;
+    if (playlist) reply = playlistCard(playlist, songs);
+    else if (songs.length > 1) reply = note(`➕ Added ${count(songs.length)} to the queue`);
+    else if (!wasEmpty) reply = addedCard(songs[0], this.songs.length);
+    else {
+      reply = note(`🔎 Loading ${bold(songs[0].name)}...`);
+      this.loading = interaction; // this answer turns into the card of the song
     }
+    answer(interaction, reply).catch(() => {});
     if (wasEmpty) this.play();
   }
 
-  songEmbed(title, song) {
-    return new EmbedBuilder()
-      .setTitle(title)
-      .addFields(
-        { name: "Song Name", value: truncate(song.name, 1024) },
-        { name: "Song Duration", value: song.duration }
-      )
-      .setThumbnail(song.thumbnail ?? null);
+  /** Posts a message, in place of the "Loading" answer when there is one. */
+  async post(embed, components = []) {
+    const payload = { embeds: [embed], components };
+    const { loading } = this;
+    this.loading = null;
+    const message = await loading?.editReply(payload).catch(() => null);
+    return message ?? this.textChannel?.send(payload).catch(() => null) ?? null;
   }
 
-  announce(content) {
-    const payload = typeof content === "string" ? { content } : { embeds: [content.setColor(COLOR).setTimestamp()] };
-    this.textChannel?.send(payload).catch(() => {});
+  endLoading(text) {
+    if (this.loading) answer(this.loading, text).catch(() => {});
+    this.loading = null;
+  }
+
+  /** Shows the card of the song that has just started. */
+  showCard() {
+    const song = this.nowPlaying;
+    // A repeated song keeps its card.
+    if (this.card?.song === song) return;
+    this.retireCard();
+    this.card = { song, over: playedCard(this), message: this.post(nowPlayingCard(this), [controls(this)]) };
+  }
+
+  /** Marks the card of a song that is over, and takes its buttons off. */
+  retireCard() {
+    const { card } = this;
+    this.card = null;
+    card?.message.then((message) => message?.edit({ embeds: [card.over], components: [] })).catch(() => {});
   }
 
   async open(song) {
@@ -142,11 +160,15 @@ class Queue {
       }
     }
     // YouTube often refuses servers in data centres, so look for the same song elsewhere.
-    if (blocked && !this.warned) {
-      this.warned = true;
-      this.announce("YouTube is refusing this server right now, so I am looking for the closest matches on SoundCloud and Audius. This can take a while.");
-    }
+    if (blocked) this.explainSearch(song);
     return streamMatch(song.search ?? song.name, song.seconds);
+  }
+
+  explainSearch(song) {
+    const text = `🔎 YouTube is refusing this server right now, so I am looking for ${bold(song.name)} on SoundCloud and Audius. This can take a while.`;
+    if (this.loading) answer(this.loading, text).catch(() => {});
+    else if (!this.warned) this.textChannel?.send({ embeds: [note(text)] }).catch(() => {});
+    this.warned = true;
   }
 
   async play() {
@@ -156,6 +178,8 @@ class Queue {
     const song = this.songs[0];
     if (this.destroyed) return;
     if (!song) {
+      this.retireCard();
+      this.endLoading("The song was removed.");
       this.idleTimer = setTimeout(() => this.destroy(), IDLE_TIME);
       return;
     }
@@ -165,10 +189,10 @@ class Queue {
       source = await this.open(song);
     } catch (error) {
       if (turn !== this.turn || this.destroyed) return;
-      this.announce(`I could not play **${truncate(song.name, 200)}**: ${truncate(error.message, 300)}`);
+      this.post(problem(`I could not play ${bold(song.name)}: ${truncate(error.message, 300)}`));
       this.songs.shift();
       if (++this.failures >= 5) {
-        this.announce("Several songs in a row failed, so I stopped the queue.");
+        this.post(problem("Several songs in a row failed, so I stopped the queue."));
         this.destroy();
         return;
       }
@@ -191,14 +215,19 @@ class Queue {
     // A match from another site can be another version, so show what is really playing.
     const { found } = source;
     const isOther = song.seconds && found?.duration && Math.abs(found.duration - song.seconds) > song.seconds * 0.15;
-    const shown = found
-      ? {
-          ...song,
-          name: `${found.title} (${found.site}${isOther ? ", probably another version" : ""})`,
-          duration: found.duration ? formatSeconds(found.duration) : "Unknown",
-        }
-      : song;
-    this.announce(this.songEmbed("**Now Playing**", shown));
+    this.match = found && {
+      song,
+      shown: {
+        ...song,
+        name: found.title,
+        author: found.uploader ?? "",
+        site: found.site,
+        seconds: found.duration ?? 0,
+        duration: found.duration ? formatSeconds(found.duration) : "Unknown",
+        otherVersion: Boolean(isOther),
+      },
+    };
+    this.showCard();
   }
 
   stopCurrent() {
@@ -255,6 +284,8 @@ class Queue {
     this.turn++;
     clearTimeout(this.idleTimer);
     clearTimeout(this.emptyTimer);
+    this.retireCard();
+    this.endLoading("The music was stopped.");
     this.songs = [];
     this.stopCurrent();
     if (this.connection && this.connection.state.status !== VoiceConnectionStatus.Destroyed) this.connection.destroy();
@@ -289,7 +320,7 @@ class Player {
       if (!queue.songs.length) queue.destroy();
       throw error;
     }
-    queue.add(songs, playlist);
+    queue.add(songs, playlist, interaction);
     return queue;
   }
 
@@ -304,33 +335,47 @@ class Player {
       queue.emptyTimer = null;
     } else if (!queue.emptyTimer) {
       queue.emptyTimer = setTimeout(() => {
-        queue.announce("Left the channel because no one was with me.");
+        queue.post(note("👋 I left the voice channel because no one was with me."));
         queue.destroy();
       }, EMPTY_TIME);
     }
   }
 
-  /** Pause, resume and skip buttons below /queue and /nowplaying. */
+  /** The buttons below a song and below /queue. */
   async handleButton(interaction) {
-    const privately = (content) => interaction.reply({ content, flags: MessageFlags.Ephemeral });
+    const privately = (embed) => interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     const queue = this.getQueue(interaction.guildId);
-    if (!queue?.nowPlaying) return privately("No songs are playing.");
-    if (interaction.member.voice.channelId !== queue.channelId) return privately("Join my voice channel to use the buttons.");
+    if (!queue?.nowPlaying) return privately(problem("Nothing is playing right now."));
+    if (interaction.customId === "music:queue") return privately(queuePages(queue)[0]);
+    if (interaction.member.voice.channelId !== queue.channelId) return privately(problem("Join my voice channel to use the buttons."));
 
+    const { name } = queue.playing;
     switch (interaction.customId) {
       case "music:pause":
-        queue.setPaused(true);
-        return interaction.reply("Music paused.");
       case "music:resume":
-        queue.setPaused(false);
-        return interaction.reply("Music resumed.");
+        queue.setPaused(interaction.customId === "music:pause");
+        return this.refresh(interaction, queue);
+      case "music:loop":
+        queue.setRepeatMode((queue.repeatMode + 1) % LOOP_NAMES.length);
+        return this.refresh(interaction, queue);
       case "music:skip":
-        if (queue.songs.length === 1) return privately("There is no other song in the queue.");
+        if (queue.songs.length === 1) return privately(problem("There is no other song in the queue."));
         queue.skip();
-        return interaction.reply({ content: `Now playing: ${queue.nowPlaying.name}`, allowedMentions: { parse: [] } });
+        return interaction.reply({ embeds: [note(`⏭️ ${interaction.user} skipped ${bold(name)}`)] });
+      case "music:stop":
+        queue.stop();
+        return interaction.reply({ embeds: [note(`⏹️ ${interaction.user} stopped the music`)] });
       default:
         return undefined;
     }
+  }
+
+  /** Redraws the message whose button was pressed. */
+  refresh(interaction, queue) {
+    const { message } = interaction;
+    const components = message.components.map((row) => (row.components[0]?.customId?.startsWith("music:") ? controls(queue) : row));
+    const isCard = /Now playing|Paused/.test(message.embeds[0]?.author?.name ?? "");
+    return interaction.update(isCard ? { embeds: [nowPlayingCard(queue)], components } : { components });
   }
 }
 
