@@ -5,6 +5,7 @@ const { findMember } = require("../../classes/target");
 module.exports = {
   name: "vcban",
   description: "Bans members from joining vc",
+  usage: "@user",
   permission: "ManageChannels",
   async execute(message, args, client) {
     const target = await findMember(message, args[0]);

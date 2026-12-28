@@ -4,6 +4,7 @@ const { findMember } = require("../../classes/target");
 module.exports = {
   name: "vcunban",
   description: "Unbans members from connecting to VC",
+  usage: "@user",
   permission: "ManageRoles",
   async execute(message, args, client) {
     const target = await findMember(message, args[0]);

@@ -3,6 +3,7 @@ const Schema = require("../../schemas/starboard");
 module.exports = {
   name: "set-starboard",
   description: "Sets a starboard channel",
+  usage: "#channel",
   permission: "Administrator",
   async execute(message, args, client) {
     const channel = message.mentions.channels.first();

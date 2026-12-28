@@ -3,6 +3,7 @@ const { roleProblem } = require("../../classes/target");
 module.exports = {
   name: "addrole",
   description: "adds roles to users",
+  usage: "@user @role",
   permission: "ManageRoles",
   async execute(message, args, client) {
     const target = message.mentions.members.first();

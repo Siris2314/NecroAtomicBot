@@ -5,6 +5,7 @@ const { findMember } = require("../../classes/target");
 module.exports = {
   name: "mute",
   description: "mutes users",
+  usage: "@user",
   permission: "ManageMessages",
   async execute(message, args, client) {
     const member = await findMember(message, args[0]);

@@ -5,6 +5,7 @@ const { warningPages } = require("../../classes/warnings");
 module.exports = {
   name: "warns",
   description: "Checks users warnings",
+  usage: "@user",
   permission: "ManageMessages",
   async execute(message, args, client) {
     const user = await findUser(message, args[0]);

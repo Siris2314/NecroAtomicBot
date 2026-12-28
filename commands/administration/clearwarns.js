@@ -4,6 +4,7 @@ const { findUser } = require("../../classes/target");
 module.exports = {
   name: "clearwarn",
   description: "Removes all of the users warnings",
+  usage: "@user",
   permission: "Administrator",
   async execute(message, args, client) {
     const user = await findUser(message, args[0]);

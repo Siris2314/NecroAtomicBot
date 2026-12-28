@@ -1,6 +1,7 @@
 module.exports = {
   name: "channellock",
   description: "Locks Down Channels",
+  usage: "[#channel]",
   permission: "ManageChannels",
   async execute(message, args, client) {
     const channel = message.mentions.channels.first() ?? message.channel;
