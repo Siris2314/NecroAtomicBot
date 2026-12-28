@@ -119,8 +119,10 @@ class Queue {
   }
 
   async open(song) {
-    let blocked = false;
-    if (!song.search && song.url) {
+    let blocked = Boolean(song.youtubeBlocked);
+    if (blocked) {
+      // Already refused when the link was looked up.
+    } else if (!song.search && song.url) {
       try {
         return await ytdlp.stream(song.url);
       } catch (error) {
@@ -137,7 +139,7 @@ class Queue {
       }
     }
     // YouTube often refuses servers in data centres, so look for the same song elsewhere.
-    const result = await ytdlp.stream(`scsearch1:${song.search ?? `${song.name}`}`);
+    const result = await ytdlp.streamFromSoundCloud(song.search ?? song.name);
     if (blocked && !this.warned) {
       this.warned = true;
       this.announce("YouTube is refusing this server right now, so I am playing the closest match from SoundCloud.");

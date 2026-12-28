@@ -116,12 +116,12 @@ const ffmpegPath = (() => {
  * Resolves when the first audio arrives, rejects when there is none.
  * @returns {Promise<{ stream: import("node:stream").Readable, stop: () => void }>}
  */
-async function stream(target) {
+async function stream(target, { args = [], format = "bestaudio[acodec=opus]/bestaudio/best" } = {}) {
   const binary = await ensure();
   const { args: trust, env } = forYtDlp();
   const source = spawn(
     binary,
-    [...baseArgs(), ...trust, "--quiet", "--no-playlist", "-f", "bestaudio[acodec=opus]/bestaudio/best", "-o", "-", "--", target],
+    [...baseArgs(), ...trust, "--quiet", "--no-playlist", "-f", format, ...args, "-o", "-", "--", target],
     { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true }
   );
   const decoder = spawn(
@@ -163,4 +163,20 @@ async function stream(target) {
   });
 }
 
-module.exports = { ensure, info, stream, ffmpegPath, DATA_DIR, YtDlpError };
+/** SoundCloud now and then fails to hand out the id that its search needs. The next attempt works. */
+async function retryOnce(run) {
+  try {
+    return await run();
+  } catch (error) {
+    console.error("[music] SoundCloud, trying again:", error.message);
+    return run();
+  }
+}
+
+/** Plays the best match on SoundCloud, skipping songs that it only offers as a 30 second preview. */
+function streamFromSoundCloud(text) {
+  const format = "bestaudio[format_id!*=preview]/best[format_id!*=preview]";
+  return retryOnce(() => stream(`scsearch5:${text}`, { args: ["--ignore-errors", "--max-downloads", "1"], format }));
+}
+
+module.exports = { ensure, info, stream, streamFromSoundCloud, retryOnce, ffmpegPath, DATA_DIR, YtDlpError };
