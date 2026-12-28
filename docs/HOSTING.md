@@ -104,7 +104,7 @@ Spotify does not let bots stream its music, so a Spotify link is looked up and t
 Of a Spotify playlist, the first 100 songs are used.
 
 YouTube often refuses servers in data centers, and Oracle is one, with "Sign in to confirm you're not a bot".
-The bot then plays the closest match from SoundCloud and says so. To get YouTube back, you can:
+The bot then plays the closest match from SoundCloud or Audius and says so. To get YouTube back, you can:
 
 - run the bot at home (option B), or
 - give it cookies from a YouTube account. Use a **new throwaway account**, because YouTube may ban accounts used this way.
