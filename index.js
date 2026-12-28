@@ -2,6 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 require("dotenv").config({ quiet: true });
+require("./classes/certificates"); // before anything opens a connection
 const { AllowedMentionsTypes, Client, Collection, EmbedBuilder, GatewayIntentBits, Partials } = require("discord.js");
 const mongoose = require("mongoose");
 const { Player } = require("./classes/music/player");

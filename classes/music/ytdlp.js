@@ -5,6 +5,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
 const { existsSync } = require("node:fs");
 const path = require("node:path");
+const { forYtDlp } = require("../certificates");
 const { getBuffer, getText } = require("../http");
 
 const DATA_DIR = path.resolve(process.env.DATA_DIR || "data");
@@ -78,9 +79,10 @@ class YtDlpError extends Error {
 /** Runs yt-dlp and returns the metadata it prints. */
 async function info(target, args = []) {
   const binary = await ensure();
+  const { args: trust, env } = forYtDlp();
   return new Promise((resolve, reject) => {
-    const child = spawn(binary, [...baseArgs(), "-J", ...args, "--", target], {
-      stdio: ["ignore", "pipe", "pipe"], timeout: 60_000, windowsHide: true,
+    const child = spawn(binary, [...baseArgs(), ...trust, "-J", ...args, "--", target], {
+      env, stdio: ["ignore", "pipe", "pipe"], timeout: 60_000, windowsHide: true,
     });
     const out = [];
     let stderr = "";
@@ -116,10 +118,11 @@ const ffmpegPath = (() => {
  */
 async function stream(target) {
   const binary = await ensure();
+  const { args: trust, env } = forYtDlp();
   const source = spawn(
     binary,
-    [...baseArgs(), "--quiet", "--no-playlist", "-f", "bestaudio[acodec=opus]/bestaudio/best", "-o", "-", "--", target],
-    { stdio: ["ignore", "pipe", "pipe"], windowsHide: true }
+    [...baseArgs(), ...trust, "--quiet", "--no-playlist", "-f", "bestaudio[acodec=opus]/bestaudio/best", "-o", "-", "--", target],
+    { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true }
   );
   const decoder = spawn(
     ffmpegPath,
