@@ -1,5 +1,6 @@
 // Turns what a member typed (a link or a search) into songs for the queue.
 const spotify = require("spotify-url-info")(fetch);
+const { retryOnce } = require("./matches");
 const ytdlp = require("./ytdlp");
 const { getJSON } = require("../http");
 const { formatSeconds } = require("../util");
@@ -78,7 +79,7 @@ async function findLength(name) {
 
 /**
  * YouTube still tells a refused server the title of a video through its public preview service.
- * The player uses that title to find the song on SoundCloud.
+ * The player uses that title to find the song on another site.
  */
 async function fromPreview(url, requestedBy) {
   const { title, author_name: channel = "", thumbnail_url: thumbnail } = await getJSON("https://www.youtube.com/oembed", {
@@ -160,7 +161,7 @@ async function search(text, limit = 10, requestedBy = null) {
   } catch (error) {
     console.error("[music] YouTube search failed:", error.message);
   }
-  return ytdlp.retryOnce(() => run("scsearch"));
+  return retryOnce(() => run("scsearch"));
 }
 
 module.exports = { resolve, search, cleanName, parseUrl, UserError };

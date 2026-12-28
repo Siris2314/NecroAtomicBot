@@ -3,10 +3,11 @@ const {
   createAudioPlayer, createAudioResource, entersState,
 } = require("@discordjs/voice");
 const { EmbedBuilder, MessageFlags } = require("discord.js");
+const { streamMatch } = require("./matches");
 const resolver = require("./resolver");
 const { connect } = require("./voice");
 const ytdlp = require("./ytdlp");
-const { shuffle, truncate } = require("../util");
+const { formatSeconds, shuffle, truncate } = require("../util");
 
 const COLOR = "#2f3136";
 const IDLE_TIME = 10 * 60_000;
@@ -139,12 +140,11 @@ class Queue {
       }
     }
     // YouTube often refuses servers in data centres, so look for the same song elsewhere.
-    const result = await ytdlp.streamFromSoundCloud(song.search ?? song.name, song.seconds);
     if (blocked && !this.warned) {
       this.warned = true;
-      this.announce("YouTube is refusing this server right now, so I am playing the closest matches from SoundCloud.");
+      this.announce("YouTube is refusing this server right now, so I am looking for the closest matches on SoundCloud and Audius. This can take a while.");
     }
-    return result;
+    return streamMatch(song.search ?? song.name, song.seconds);
   }
 
   async play() {
@@ -183,8 +183,16 @@ class Queue {
     resource.volume.setVolume(this.volume / 100);
     this.current = { resource, stop: source.stop };
     this.audio.play(resource);
-    // A SoundCloud match can be another version, so show what is really playing.
-    const shown = source.found ? { ...song, name: `${source.found.title} (SoundCloud)`, duration: source.found.duration } : song;
+    // A match from another site can be another version, so show what is really playing.
+    const { found } = source;
+    const isOther = song.seconds && found?.duration && Math.abs(found.duration - song.seconds) > song.seconds * 0.15;
+    const shown = found
+      ? {
+          ...song,
+          name: `${found.title} (${found.site}${isOther ? ", probably another version" : ""})`,
+          duration: found.duration ? formatSeconds(found.duration) : "Unknown",
+        }
+      : song;
     this.announce(this.songEmbed("**Now Playing**", shown));
   }
 
