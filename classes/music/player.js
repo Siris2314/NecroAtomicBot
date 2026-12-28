@@ -1,9 +1,10 @@
 const {
   AudioPlayerStatus, NoSubscriberBehavior, StreamType, VoiceConnectionDisconnectReason, VoiceConnectionStatus,
-  createAudioPlayer, createAudioResource, entersState, joinVoiceChannel,
+  createAudioPlayer, createAudioResource, entersState,
 } = require("@discordjs/voice");
 const { EmbedBuilder, MessageFlags } = require("discord.js");
 const resolver = require("./resolver");
+const { connect } = require("./voice");
 const ytdlp = require("./ytdlp");
 const { shuffle, truncate } = require("../util");
 
@@ -43,19 +44,20 @@ class Queue {
     if (!voiceChannel.joinable && this.channelId !== voiceChannel.id) {
       throw new resolver.UserError(`I cannot join ${voiceChannel}. Please check my permissions and the member limit.`);
     }
-    const isNew = !this.connection;
-    this.connection = joinVoiceChannel({
-      channelId: voiceChannel.id,
-      guildId: this.guild.id,
-      adapterCreator: this.guild.voiceAdapterCreator,
-      selfDeaf: true,
-    });
-    if (isNew) this.watchConnection(this.connection);
+    let connection;
     try {
-      await entersState(this.connection, VoiceConnectionStatus.Ready, 20_000);
+      connection = await connect(voiceChannel, { selfDeaf: true }, this.connection);
     } catch {
       this.destroy();
       throw new resolver.UserError("I could not connect to the voice channel. Please try again.");
+    }
+    if (this.destroyed) {
+      if (connection.state.status !== VoiceConnectionStatus.Destroyed) connection.destroy();
+      throw new resolver.UserError("The music was stopped while I was joining.");
+    }
+    if (connection !== this.connection) {
+      this.connection = connection;
+      this.watchConnection(connection);
     }
     if (voiceChannel.isVoiceBased() && voiceChannel.type === 13) {
       await this.guild.members.me.voice.setSuppressed(false).catch(() => {}); // stage channels start muted
@@ -64,7 +66,6 @@ class Queue {
   }
 
   watchConnection(connection) {
-    connection.on("error", (error) => console.error("[music] Voice connection error:", error.message));
     connection.on(VoiceConnectionStatus.Destroyed, () => this.destroy());
     connection.on(VoiceConnectionStatus.Disconnected, async (_, state) => {
       const kicked = state.reason === VoiceConnectionDisconnectReason.WebSocketClose && state.closeCode === 4014;

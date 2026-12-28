@@ -6,10 +6,11 @@ const path = require("node:path");
 const { pipeline } = require("node:stream/promises");
 const {
   AudioPlayerStatus, EndBehaviorType, StreamType, VoiceConnectionStatus,
-  createAudioPlayer, createAudioResource, entersState, joinVoiceChannel,
+  createAudioPlayer, createAudioResource, entersState,
 } = require("@discordjs/voice");
 const prism = require("prism-media");
 const { getBuffer } = require("./http");
+const { connect } = require("./music/voice");
 const { DATA_DIR, ffmpegPath } = require("./music/ytdlp");
 
 const MAX_RECORDING = 5 * 60_000;
@@ -27,17 +28,14 @@ function voiceProblem(client, member) {
 async function withConnection(client, member, options, task) {
   const { guild, voice } = member;
   busy.add(guild.id);
-  const connection = joinVoiceChannel({
-    channelId: voice.channelId, guildId: guild.id, adapterCreator: guild.voiceAdapterCreator, ...options,
-  });
-  connection.on("error", (error) => console.error("[clips]", error.message));
+  let connection;
   try {
-    await entersState(connection, VoiceConnectionStatus.Ready, 20_000);
+    connection = await connect(voice.channel, options);
     await task(connection);
   } finally {
     busy.delete(guild.id);
     // Music that was started in the meantime uses the same connection.
-    if (!client.player.getQueue(guild.id) && connection.state.status !== VoiceConnectionStatus.Destroyed) connection.destroy();
+    if (connection && !client.player.getQueue(guild.id) && connection.state.status !== VoiceConnectionStatus.Destroyed) connection.destroy();
   }
 }
 
