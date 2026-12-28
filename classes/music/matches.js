@@ -48,7 +48,7 @@ async function searchSoundCloud(text) {
 
 async function searchAudius(text) {
   const { data } = await getJSON("https://api.audius.co/v1/tracks/search", {
-    query: { query: text, limit: 10, app_name: "NecroAtomicBot" },
+    query: { query: text, limit: 10, app_name: "DiscordMusicBot" },
     timeout: 10_000,
   });
   return (data ?? [])

@@ -63,33 +63,43 @@ async function assertPublic(url) {
   }
 }
 
-/** Downloads a file from a link that may come from a member. */
-async function getPublicFile(url, { timeout = 20_000, maxSize = MAX_FILE } = {}) {
-  const signal = AbortSignal.timeout(timeout);
+/** Opens a link that may come from a member. Every redirect is checked as well. */
+async function openPublic(url, { signal } = {}) {
   let target = url;
   for (let redirects = 0; redirects < 5; redirects++) {
     await assertPublic(target);
     const response = await fetch(target, { headers: { "User-Agent": USER_AGENT }, redirect: "manual", signal });
     const location = response.headers.get("location");
     if (response.status >= 300 && response.status < 400 && location) {
+      await response.body?.cancel();
       target = new URL(location, target).href;
       continue;
     }
-    if (!response.ok) throw new HttpError(response.status, target, "");
-    const parts = [];
-    let size = 0;
-    for await (const part of response.body) {
-      size += part.length;
-      if (size > maxSize) throw new Error("That file is too big");
-      parts.push(part);
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new HttpError(response.status, target, "");
     }
-    return Buffer.concat(parts);
+    return response;
   }
   throw new Error("That link redirects too often");
 }
 
+/** Downloads a file from a link that may come from a member. */
+async function getPublicFile(url, { timeout = 20_000, maxSize = MAX_FILE } = {}) {
+  const response = await openPublic(url, { signal: AbortSignal.timeout(timeout) });
+  const parts = [];
+  let size = 0;
+  for await (const part of response.body) {
+    size += part.length;
+    if (size > maxSize) throw new Error("That file is too big");
+    parts.push(part);
+  }
+  return Buffer.concat(parts);
+}
+
 module.exports = {
   assertPublic,
+  openPublic,
   getPublicFile,
   HttpError,
   request,

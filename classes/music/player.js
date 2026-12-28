@@ -3,6 +3,7 @@ const {
   createAudioPlayer, createAudioResource, entersState,
 } = require("@discordjs/voice");
 const { EmbedBuilder, MessageFlags } = require("discord.js");
+const { streamDirect } = require("./direct");
 const { streamMatch } = require("./matches");
 const resolver = require("./resolver");
 const { connect } = require("./voice");
@@ -120,6 +121,7 @@ class Queue {
   }
 
   async open(song) {
+    if (song.direct) return streamDirect(song.url, { live: song.live });
     let blocked = Boolean(song.youtubeBlocked);
     if (blocked) {
       // Already refused when the link was looked up.
@@ -183,6 +185,9 @@ class Queue {
     resource.volume.setVolume(this.volume / 100);
     this.current = { resource, stop: source.stop };
     this.audio.play(resource);
+    const { details } = source;
+    if (details?.seconds) Object.assign(song, { seconds: details.seconds, duration: formatSeconds(details.seconds) });
+    if (details?.title && !song.live) song.name = details.artist ? `${details.artist} - ${details.title}` : details.title;
     // A match from another site can be another version, so show what is really playing.
     const { found } = source;
     const isOther = song.seconds && found?.duration && Math.abs(found.duration - song.seconds) > song.seconds * 0.15;

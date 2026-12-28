@@ -1,5 +1,6 @@
 // Turns what a member typed (a link or a search) into songs for the queue.
 const spotify = require("spotify-url-info")(fetch);
+const { isAudioFile, nameOf } = require("./direct");
 const { retryOnce } = require("./matches");
 const ytdlp = require("./ytdlp");
 const { getJSON } = require("../http");
@@ -8,6 +9,7 @@ const { formatSeconds } = require("../util");
 const MAX_PLAYLIST = 200;
 const YOUTUBE_HOSTS = /^(www\.|m\.|music\.)?youtube\.com$|^youtu\.be$/;
 const SOUNDCLOUD_HOSTS = /^(www\.|m\.|on\.)?soundcloud\.com$/;
+const OTHER_HOSTS = /^([\w-]+\.)?bandcamp\.com$|^(www\.|m\.)?mixcloud\.com$/;
 
 class UserError extends Error {}
 
@@ -16,7 +18,8 @@ const cleanName = (name) =>
   name.replace(/\s*[([][^)\]]*(official|video|audio|lyrics?|visuali[sz]er|remaster(ed)?|\bHD\b|\b4K\b)[^)\]]*[)\]]/gi, "").trim() || name;
 
 function toSong(entry, requestedBy) {
-  const isYouTube = /youtube/i.test(entry.ie_key ?? entry.extractor_key ?? "") || /^[\w-]{11}$/.test(entry.id ?? "");
+  const site = entry.ie_key ?? entry.extractor_key;
+  const isYouTube = site ? /youtube/i.test(site) : /^[\w-]{11}$/.test(entry.id ?? "");
   const url = entry.webpage_url ?? (isYouTube ? `https://www.youtube.com/watch?v=${entry.id}` : entry.url);
   return {
     name: cleanName(entry.title ?? url),
@@ -103,9 +106,22 @@ async function fromPreview(url, requestedBy) {
   };
 }
 
+/** An uploaded file, or a link that leads straight to one. */
+function fromFile(url, requestedBy, name = new URL(url).pathname) {
+  return { songs: [{ name: nameOf(name), author: "", url, seconds: 0, duration: "Unknown", thumbnail: null, direct: true, requestedBy }] };
+}
+
+function isPlaylistLink(url) {
+  const parts = url.pathname.split("/").filter(Boolean);
+  if (/bandcamp\.com$/.test(url.hostname)) return parts[0] !== "track";
+  if (/mixcloud\.com$/.test(url.hostname)) return parts.length !== 2;
+  return (
+    url.pathname === "/playlist" || url.pathname.includes("/sets/") || (url.searchParams.has("list") && !url.searchParams.has("v") && !/youtu\.be$/.test(url.hostname))
+  );
+}
+
 async function fromLink(url, requestedBy) {
-  const isPlaylist =
-    url.pathname === "/playlist" || url.pathname.includes("/sets/") || (url.searchParams.has("list") && !url.searchParams.has("v") && !/youtu\.be$/.test(url.hostname));
+  const isPlaylist = isPlaylistLink(url);
   let data;
   try {
     data = await ytdlp.info(url.href, isPlaylist ? ["--flat-playlist", "--playlist-end", String(MAX_PLAYLIST)] : ["--no-playlist"]);
@@ -142,9 +158,10 @@ async function resolve(text, requestedBy) {
   if (!url) return null;
   let result;
   if (url.hostname === "open.spotify.com") result = await fromSpotify(url, requestedBy);
-  // Other sites are refused, so that members cannot make the bot open private addresses of its network.
-  else if (YOUTUBE_HOSTS.test(url.hostname) || SOUNDCLOUD_HOSTS.test(url.hostname)) result = await fromLink(url, requestedBy);
-  else throw new UserError("I can only play YouTube, Spotify and SoundCloud links.");
+  else if ([YOUTUBE_HOSTS, SOUNDCLOUD_HOSTS, OTHER_HOSTS].some((hosts) => hosts.test(url.hostname))) result = await fromLink(url, requestedBy);
+  else if (isAudioFile(url.pathname)) result = fromFile(url.href, requestedBy);
+  // yt-dlp must not open other sites, because members could make it open private addresses of the bot's network.
+  else throw new UserError("I can only play links from YouTube, Spotify, SoundCloud, Bandcamp and Mixcloud, and links to audio files such as .mp3.");
   if (!result.songs.length) throw new UserError("There are no playable songs in that link.");
   return result;
 }
@@ -164,4 +181,4 @@ async function search(text, limit = 10, requestedBy = null) {
   return retryOnce(() => run("scsearch"));
 }
 
-module.exports = { resolve, search, cleanName, parseUrl, UserError };
+module.exports = { resolve, fromFile, search, cleanName, parseUrl, UserError };
