@@ -13,7 +13,7 @@
                - Utility: Utility commands for users, i.e. serverinfo, whois(user information)
                - Images: Powerful image manipulation commands
                - Gameinfo: Game information commands,currently only Genshin Impact and League Commands Available
-               - Music: Plays YouTube, Spotify and SoundCloud links in voice channels, with queues, lyrics and buttons
+               - Music: Plays YouTube, Spotify, SoundCloud, Bandcamp and Mixcloud links, audio files and radio stations in voice channels, with queues, lyrics and buttons
                
 #### Please contact us if you would like any features you would like added to the bot!               
         

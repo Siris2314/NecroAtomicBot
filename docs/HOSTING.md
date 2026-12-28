@@ -103,6 +103,9 @@ The bot plays YouTube through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which 
 Spotify does not let bots stream its music, so a Spotify link is looked up and the same song is played from YouTube.
 Of a Spotify playlist, the first 100 songs are used.
 
+`/play` also takes an uploaded audio file, a link to one, or a radio station from [radio-browser.info](https://www.radio-browser.info).
+These do not depend on YouTube, so an uploaded file is the sure way to play an exact song.
+
 YouTube often refuses servers in data centers, and Oracle is one, with "Sign in to confirm you're not a bot".
 The bot then plays the closest match from SoundCloud or Audius and says so. To get YouTube back, you can:
 
