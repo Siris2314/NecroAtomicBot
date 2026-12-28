@@ -116,7 +116,7 @@ const ffmpegPath = (() => {
 /**
  * Streams a URL, or the first one of a list that works, as raw 48 kHz stereo audio.
  * Resolves when the first audio arrives, rejects when there is none.
- * @returns {Promise<{ stream: import("node:stream").Readable, stop: () => void }>}
+ * @returns {Promise<{ stream: import("node:stream").Readable, stop: () => void, url?: string }>} `url` is the one that plays
  */
 async function stream(target, { args = [], format = "bestaudio[acodec=opus]/bestaudio/best" } = {}) {
   const binary = await ensure();
@@ -126,7 +126,7 @@ async function stream(target, { args = [], format = "bestaudio[acodec=opus]/best
   const folder = mkdtempSync(path.join(os.tmpdir(), "necro-music-"));
   const source = spawn(
     binary,
-    [...baseArgs(), ...trust, "--quiet", "--no-playlist", "-f", format, ...args, "-o", "-", "--", ...[target].flat()],
+    [...baseArgs(), ...trust, "--quiet", "--no-playlist", "-f", format, "--print", "before_dl:PLAYING %(original_url)s", ...args, "-o", "-", "--", ...[target].flat()],
     {
       cwd: folder,
       env: { ...env, TMPDIR: folder, TEMP: folder, TMP: folder },
@@ -171,67 +171,13 @@ async function stream(target, { args = [], format = "bestaudio[acodec=opus]/best
     decoder.stdout.once("readable", () => {
       if (!decoder.stdout.readableLength) return; // ended without audio: "close" reports the reason
       clearTimeout(timer);
-      const [, duration, title] = stderr.match(/^FOUND (\S+) (.+)$/m) ?? [];
-      resolve({ stream: decoder.stdout, stop, found: title ? { title, duration } : null });
+      // With "-o -" yt-dlp prints to stderr, so this does not end up in the audio.
+      resolve({ stream: decoder.stdout, stop, url: stderr.match(/^PLAYING (\S+)$/m)?.[1] });
     });
     decoder.once("close", () => {
       // stderr of yt-dlp can arrive a moment after ffmpeg has stopped
       setTimeout(() => fail(new YtDlpError(stderr || decoderError)), 200);
     });
-  });
-}
-
-/** SoundCloud now and then fails to hand out the id that its search needs. The next attempt works. */
-async function retryOnce(run) {
-  try {
-    return await run();
-  } catch (error) {
-    console.error("[music] SoundCloud, trying again:", error.message);
-    return run();
-  }
-}
-
-const OTHER_VERSIONS = [
-  "remix", "cover", "edit", "bootleg", "mashup", "vs", "flip", "karaoke", "instrumental", "acapella", "freestyle", "parody", "nightcore",
-  "slowed", "sped", "speed", "reverb", "bass boosted", "8-?d", "live", "tutorial", "type beat", "(?<!original |extended )mix",
-];
-
-const words = (text) => text.toLowerCase().normalize("NFKD").match(/[\p{L}\p{N}]+/gu) ?? [];
-
-/**
- * Sorts search results by how well they fit: the words of the title, the length, and whether they are
- * another version that was not asked for. SoundCloud's own order decides between similar ones.
- */
-function rank(entries, text, seconds = 0) {
-  const wanted = [...new Set(words(text))];
-  const isOther = new RegExp(`\\b(${OTHER_VERSIONS.filter((word) => !new RegExp(`\\b${word}\\b`, "i").test(text)).join("|")})\\b`, "i");
-  const score = (entry, index) => {
-    const title = entry.title ?? "";
-    const has = new Set(words(`${title} ${entry.uploader ?? ""}`));
-    const missing = wanted.length ? wanted.filter((word) => !has.has(word)).length / wanted.length : 0;
-    const difference = seconds && entry.duration ? Math.min(1, Math.abs(entry.duration - seconds) / seconds) : 0;
-    return missing + 2 * difference + (isOther.test(title) ? 0.4 : 0) + index * 0.005;
-  };
-  return entries
-    .map((entry, index) => ({ entry, score: score(entry, index) }))
-    .sort((a, b) => a.score - b.score)
-    .map(({ entry }) => entry);
-}
-
-/**
- * Plays the best match on SoundCloud, skipping songs that are protected or only offered as a 30 second preview.
- * @param {string} text artist and title
- * @param {number} [seconds] length of the song, when it is known
- */
-async function streamFromSoundCloud(text, seconds = 0) {
-  const { entries = [] } = await retryOnce(() => info(`scsearch10:${text}`, ["--flat-playlist"]));
-  const urls = rank(entries.filter((entry) => entry?.url), text, seconds).map((entry) => entry.url);
-  if (!urls.length) throw new Error("SoundCloud does not have this song either");
-  // yt-dlp goes through the list and stops after the first song that it can play.
-  // With "-o -" it prints to stderr, so the title does not end up in the audio.
-  return stream(urls, {
-    args: ["--ignore-errors", "--max-downloads", "1", "--print", "before_dl:FOUND %(duration_string|Unknown)s %(title)s"],
-    format: "bestaudio[format_id!*=preview]/best[format_id!*=preview]",
   });
 }
 
@@ -242,4 +188,4 @@ function lowerPriority(child) {
   } catch { /* not allowed here, or already stopped */ }
 }
 
-module.exports = { ensure, info, stream, streamFromSoundCloud, rank, retryOnce, ffmpegPath, DATA_DIR, YtDlpError };
+module.exports = { ensure, info, stream, ffmpegPath, DATA_DIR, YtDlpError };
