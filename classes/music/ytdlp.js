@@ -189,12 +189,35 @@ async function retryOnce(run) {
   }
 }
 
-/** Plays the best match on SoundCloud, skipping songs that are protected or only offered as a 30 second preview. */
-function streamFromSoundCloud(text) {
+const OTHER_VERSIONS = [
+  "remix", "cover", "edit", "bootleg", "mashup", "karaoke", "instrumental", "nightcore", "slowed", "sped", "reverb", "live", "tutorial", "type beat",
+];
+
+/** yt-dlp filter for results with the right length that are not another version, unless that version was asked for. */
+function originalFilter(text, seconds) {
+  const unwanted = OTHER_VERSIONS.filter((word) => !new RegExp(`\\b${word}\\b`, "i").test(text));
+  const margin = Math.max(5, Math.round(seconds * 0.04));
+  return [
+    `title!~='(?i)\\b(${unwanted.join("|")})\\b'`,
+    ...(seconds ? [`duration>=${seconds - margin}`, `duration<=${seconds + margin}`] : []),
+  ].join(" & ");
+}
+
+/**
+ * Plays the best match on SoundCloud, skipping songs that are protected or only offered as a 30 second preview.
+ * Looks for the original first, and takes any version when there is none.
+ * @param {string} text artist and title
+ * @param {number} [seconds] length of the song, when it is known
+ */
+async function streamFromSoundCloud(text, seconds = 0) {
   const format = "bestaudio[format_id!*=preview]/best[format_id!*=preview]";
   // With "-o -" yt-dlp prints to stderr, so the title does not end up in the audio.
   const args = ["--ignore-errors", "--max-downloads", "1", "--print", "before_dl:FOUND %(duration_string|Unknown)s %(title)s"];
-  return retryOnce(() => stream(`scsearch5:${text}`, { args, format }));
+  try {
+    return await stream(`scsearch10:${text}`, { args: [...args, "--match-filters", originalFilter(text, seconds)], format });
+  } catch {
+    return retryOnce(() => stream(`scsearch5:${text}`, { args, format }));
+  }
 }
 
-module.exports = { ensure, info, stream, streamFromSoundCloud, retryOnce, ffmpegPath, DATA_DIR, YtDlpError };
+module.exports = { ensure, info, stream, streamFromSoundCloud, originalFilter, retryOnce, ffmpegPath, DATA_DIR, YtDlpError };
