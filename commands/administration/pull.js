@@ -1,6 +1,7 @@
 module.exports = {
   name: "pull",
   description: "pulls members into VC",
+  usage: "@user",
   permission: "MoveMembers",
   async execute(message, args, client) {
     const member = message.mentions.members.first();

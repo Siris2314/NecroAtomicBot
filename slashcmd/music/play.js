@@ -32,7 +32,7 @@ async function choose(interaction, query, songs) {
 
 module.exports = {
   name: "play",
-  description: "Plays Music In a Channel",
+  description: "Plays a song, a playlist, an audio file or a radio station",
   options: [
     {
       name: "song",

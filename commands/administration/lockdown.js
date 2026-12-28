@@ -3,6 +3,7 @@ const { PermissionsBitField } = require("discord.js");
 module.exports = {
   name: "lockdown",
   description: "locks down server(admin only)",
+  usage: "<prefix> lockdown true, or <prefix> lockdown false",
   permission: "Administrator",
   async execute(message, args, client) {
     const query = args[0]?.toLowerCase();

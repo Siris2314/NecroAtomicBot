@@ -5,6 +5,7 @@ const MAX_SLOWMODE = 6 * 60 * 60_000;
 module.exports = {
   name: "slowmode",
   description: "enables slowmode in a channel",
+  usage: "[time, for example 10s]",
   permission: "ManageChannels",
   async execute(message, args, client) {
     const milliseconds = args[0] ? ms(args[0]) : 0;

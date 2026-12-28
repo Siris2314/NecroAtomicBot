@@ -3,6 +3,7 @@ const { confirm } = require("../../classes/moderation");
 module.exports = {
   name: "channeldelete",
   description: "Deletes a new channel",
+  usage: "#channel",
   permission: "ManageChannels",
   async execute(message, args, client) {
     const channel = message.mentions.channels.first();

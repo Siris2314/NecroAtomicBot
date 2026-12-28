@@ -1,6 +1,7 @@
 module.exports = {
   name: "voicekick",
   description: "Kicks a member out of a voice channel",
+  usage: "@user",
   permission: "MoveMembers",
   async execute(message, args, client) {
     const reply = async (text) => {

@@ -6,6 +6,7 @@ const { truncate } = require("../../classes/util");
 module.exports = {
   name: "kick",
   description: "kicks members from server",
+  usage: "@user [reason]",
   permission: "KickMembers",
   async execute(message, args, client) {
     const member = await findMember(message, args[0]);

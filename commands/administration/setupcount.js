@@ -3,6 +3,7 @@ const Schema = require("../../schemas/count");
 module.exports = {
   name: "setcount",
   description: "Sets a counting game to a channel",
+  usage: "[#channel]",
   permission: "Administrator",
   async execute(message, args, client) {
     const channel = message.mentions.channels.first() || message.channel;

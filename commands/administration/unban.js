@@ -3,6 +3,7 @@ const { findUser } = require("../../classes/target");
 module.exports = {
   name: "unban",
   description: "unbans members",
+  usage: "<user id>",
   permission: "BanMembers",
   async execute(message, args, client) {
     const user = await findUser(message, args[0]);

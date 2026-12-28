@@ -44,6 +44,7 @@ async function sendHelp(message) {
 module.exports = {
   name: "purge",
   description: "Purges messages but with a lot more stuff",
+  usage: "<2-100> [bots, humans, embeds, files, mentions, pins, text, match, not, startswith or endswith] [text]",
   permission: "ManageMessages",
   async execute(message, args, client) {
     const amount = Number(args[0]);
