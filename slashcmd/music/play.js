@@ -2,6 +2,7 @@ const { ActionRowBuilder, ApplicationCommandOptionType, MessageFlags, StringSele
 const { bold, lengthOf, note, problem, safe } = require("../../classes/music/embeds");
 const { answer, refuse, requireVoice, reportError } = require("../../classes/music/helpers");
 const { isAudioFile } = require("../../classes/music/direct");
+const library = require("../../classes/music/library");
 const { searchStations } = require("../../classes/music/radio");
 const resolver = require("../../classes/music/resolver");
 const { truncate } = require("../../classes/util");
@@ -14,13 +15,13 @@ async function choose(interaction, query, songs) {
     .addOptions(
       songs.map((song, id) => ({
         label: truncate(song.name, 100),
-        description: truncate([song.live ? "Live radio" : song.duration, song.author].filter(Boolean).join(" · "), 100),
+        description: truncate([song.live ? "Live radio" : song.duration, song.library ? "From the library" : song.author].filter(Boolean).join(" · "), 100),
         value: String(id),
       }))
     );
   const message = await interaction.editReply({
     embeds: [
-      note(songs.map((song, id) => `\`${id + 1}.\` ${[safe(song.name, 150), lengthOf(song)].filter(Boolean).join(" · ")}`).join("\n"))
+      note(songs.map((song, id) => `\`${id + 1}.\` ${[safe(song.name, 150), lengthOf(song), song.library && "💾 Library"].filter(Boolean).join(" · ")}`).join("\n"))
         .setAuthor({ name: "🔎 Search results" })
         .setTitle(truncate(query, 256)),
     ],
@@ -47,6 +48,15 @@ async function choose(interaction, query, songs) {
       resolve(picked);
     });
   });
+}
+
+/** Songs of the server's own library come first. */
+async function searchSongs(guildId, query, username) {
+  const [own, others] = await Promise.allSettled([library.search(guildId, query, username), resolver.search(query, 10, username)]);
+  if (own.status === "rejected") console.error("[library]", own.reason.message);
+  const songs = own.value ?? [];
+  if (others.status === "rejected" && !songs.length) throw others.reason;
+  return [...songs.slice(0, 5), ...(others.value ?? [])].slice(0, 10);
 }
 
 module.exports = {
@@ -89,7 +99,7 @@ module.exports = {
         result = await resolver.resolve(query, username);
       }
       if (!result) {
-        const songs = station ? await searchStations(station, 10, username) : await resolver.search(query, 10, username);
+        const songs = station ? await searchStations(station, 10, username) : await searchSongs(interaction.guildId, query, username);
         if (!songs.length) return refuse(interaction, station ? "I found no radio stations for that search." : "I found no songs for that search.");
         const song = await choose(interaction, station ?? query, songs);
         if (!song) return;

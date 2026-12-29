@@ -60,7 +60,6 @@ function progressBar(played, total, size = 16) {
 function nowPlayingCard(queue, { progress = false } = {}) {
   const song = queue.playing;
   const lines = [];
-  if (song.otherVersion) lines.push("⚠️ This is probably another version of the song.");
   if (progress) {
     const played = formatSeconds(queue.playedSeconds);
     lines.push("", song.live || !song.seconds ? `Playing for ${played}` : `${progressBar(queue.playedSeconds, song.seconds)} \`${played} / ${song.duration}\``);

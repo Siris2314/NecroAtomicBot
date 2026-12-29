@@ -52,10 +52,10 @@ const limitSize = (max) => {
  * Streams a file or a radio station as raw 48 kHz stereo audio.
  * Files are saved first, because some formats keep the information that is needed to play them at their end.
  * @param {string} url
- * @param {{ live?: boolean }} [options] live: the stream has no end
+ * @param {{ live?: boolean, file?: string }} [options] live: the stream has no end; file: play this local file instead of the url
  * @returns {Promise<{ stream: Readable, stop: () => void, details: { seconds: number, title?: string, artist?: string } }>}
  */
-async function streamDirect(url, { live = false } = {}) {
+async function streamDirect(url, { live = false, file } = {}) {
   const aborter = new AbortController();
   const timer = setTimeout(() => aborter.abort(new Error("The address took too long to answer")), START_TIME);
   let folder;
@@ -70,12 +70,15 @@ async function streamDirect(url, { live = false } = {}) {
   };
 
   try {
-    const response = await openPublic(url, { signal: aborter.signal });
-    if (!response.body) throw new Error("The address sent nothing");
-    const body = Readable.fromWeb(response.body);
-    body.on("error", () => {}); // stopped, or the connection was lost: ffmpeg ends as well
-    let input = "pipe:0";
-    if (!live) {
+    let body;
+    let input = file ?? "pipe:0";
+    if (!file) {
+      const response = await openPublic(url, { signal: aborter.signal });
+      if (!response.body) throw new Error("The address sent nothing");
+      body = Readable.fromWeb(response.body);
+      body.on("error", () => {}); // stopped, or the connection was lost: ffmpeg ends as well
+    }
+    if (!live && !file) {
       folder = await fs.mkdtemp(path.join(os.tmpdir(), "necro-music-"));
       input = path.join(folder, "audio");
       await pipeline(body, limitSize(MAX_SIZE), createWriteStream(input));
@@ -116,4 +119,21 @@ async function streamDirect(url, { live = false } = {}) {
   }
 }
 
-module.exports = { streamDirect, isAudioFile, nameOf };
+/** Length and tags of a local file, or null when it has no audio that can be played. */
+function probe(file) {
+  return new Promise((resolve) => {
+    const child = spawn(
+      ffmpegPath,
+      ["-hide_banner", "-nostats", "-protocol_whitelist", "file", "-format_whitelist", FORMATS, "-i", file, "-vn", "-t", "1", "-f", "s16le", "pipe:1"],
+      { stdio: ["ignore", "pipe", "pipe"], windowsHide: true, timeout: 20_000 }
+    );
+    let log = "";
+    let hasAudio = false;
+    child.stdout.on("data", () => { hasAudio = true; });
+    child.stderr.on("data", (data) => { if (log.length < 50_000) log += data; });
+    child.once("error", () => resolve(null));
+    child.once("close", () => resolve(hasAudio ? readDetails(log) : null));
+  });
+}
+
+module.exports = { probe, streamDirect, isAudioFile, nameOf };

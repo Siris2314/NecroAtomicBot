@@ -4,6 +4,7 @@ const {
 } = require("@discordjs/voice");
 const { MessageFlags } = require("discord.js");
 const { streamDirect } = require("./direct");
+const library = require("./library");
 const { LOOP_NAMES, addedCard, bold, count, note, nowPlayingCard, playedCard, playlistCard, problem, queuePages } = require("./embeds");
 const { answer, controls } = require("./helpers");
 const { streamMatch } = require("./matches");
@@ -139,7 +140,23 @@ class Queue {
   }
 
   async open(song) {
+    if (song.library) {
+      const { stream, stop } = await streamDirect(null, { file: await library.pathOf(this.guild.id, song.library) });
+      return { stream, stop };
+    }
     if (song.direct) return streamDirect(song.url, { live: song.live });
+    const own = await library.match(this.guild.id, song.name).catch((error) => {
+      console.error("[library]", error.message);
+      return null;
+    });
+    if (own) {
+      try {
+        const { stream, stop } = await streamDirect(null, { file: library.fileOf(own) });
+        return { stream, stop, found: { site: "Library", title: own.Name, duration: own.Seconds } };
+      } catch (error) {
+        console.error(`[library] ${own.Name}: ${error.message}`);
+      }
+    }
     let blocked = Boolean(song.youtubeBlocked);
     if (blocked) {
       // Already refused when the link was looked up.
@@ -161,11 +178,11 @@ class Queue {
     }
     // YouTube often refuses servers in data centres, so look for the same song elsewhere.
     if (blocked) this.explainSearch(song);
-    return streamMatch(song.search ?? song.name, song.seconds);
+    return streamMatch(song.name, song.seconds);
   }
 
   explainSearch(song) {
-    const text = `🔎 YouTube is refusing this server right now, so I am looking for ${bold(song.name)} on SoundCloud and Audius. This can take a while.`;
+    const text = `🔎 YouTube refused ${bold(song.name)}, so I am looking for the original on SoundCloud and Audius. This can take a while.`;
     if (this.loading) answer(this.loading, text).catch(() => {});
     else if (!this.warned) this.textChannel?.send({ embeds: [note(text)] }).catch(() => {});
     this.warned = true;
@@ -212,9 +229,8 @@ class Queue {
     const { details } = source;
     if (details?.seconds) Object.assign(song, { seconds: details.seconds, duration: formatSeconds(details.seconds) });
     if (details?.title && !song.live) song.name = details.artist ? `${details.artist} - ${details.title}` : details.title;
-    // A match from another site can be another version, so show what is really playing.
+    // Show where a match from another site comes from.
     const { found } = source;
-    const isOther = song.seconds && found?.duration && Math.abs(found.duration - song.seconds) > song.seconds * 0.15;
     this.match = found && {
       song,
       shown: {
@@ -224,7 +240,6 @@ class Queue {
         site: found.site,
         seconds: found.duration ?? 0,
         duration: found.duration ? formatSeconds(found.duration) : "Unknown",
-        otherVersion: Boolean(isOther),
       },
     };
     this.showCard();
