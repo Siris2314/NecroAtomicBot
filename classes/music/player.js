@@ -161,7 +161,7 @@ class Queue {
     }
     // YouTube often refuses servers in data centres, so look for the same song elsewhere.
     if (blocked) this.explainSearch(song);
-    return streamMatch(song.search ?? song.name, song.seconds);
+    return streamMatch(song.name, song.seconds);
   }
 
   explainSearch(song) {
@@ -212,9 +212,8 @@ class Queue {
     const { details } = source;
     if (details?.seconds) Object.assign(song, { seconds: details.seconds, duration: formatSeconds(details.seconds) });
     if (details?.title && !song.live) song.name = details.artist ? `${details.artist} - ${details.title}` : details.title;
-    // A match from another site can be another version, so show what is really playing.
+    // Show where a match from another site comes from.
     const { found } = source;
-    const isOther = song.seconds && found?.duration && Math.abs(found.duration - song.seconds) > song.seconds * 0.15;
     this.match = found && {
       song,
       shown: {
@@ -224,7 +223,6 @@ class Queue {
         site: found.site,
         seconds: found.duration ?? 0,
         duration: found.duration ? formatSeconds(found.duration) : "Unknown",
-        otherVersion: Boolean(isOther),
       },
     };
     this.showCard();

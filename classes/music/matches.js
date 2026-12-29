@@ -14,18 +14,45 @@ async function retryOnce(run) {
 
 const OTHER_VERSIONS = [
   "remix", "cover", "edit", "bootleg", "mashup", "vs", "flip", "karaoke", "instrumental", "acapella", "freestyle", "parody", "nightcore",
-  "slowed", "sped", "speed", "reverb", "bass boosted", "8-?d", "live", "tutorial", "type beat", "(?<!original |extended )mix",
+  "slowed", "sped", "speed", "reverb", "bass boosted", "8-?d", "live", "tutorial", "type beat", "(?<!original )mix",
+  "rework", "refix", "re-?fix", "vip", "dub", "tribute", "demo", "piano", "guitar", "orchestral", "lo-?fi", "8-?bit", "chopped", "screwed",
+  "pitched", "afro house", "1 hour", "loop", "reaction", "snippet", "preview",
 ];
 
 const words = (text) => text.toLowerCase().normalize("NFKD").match(/[\p{L}\p{N}]+/gu) ?? [];
 
-/**
- * Sorts search results by how well they fit: the words of the title, the length, and whether they are
- * another version that was not asked for. The order of the site decides between similar ones.
- */
+/** Words of other versions that the text itself does not ask for. */
+const unwantedVersions = (text) =>
+  new RegExp(`\\b(${OTHER_VERSIONS.filter((word) => !new RegExp(`\\b(${word})\\b`, "i").test(text)).join("|")})\\b`, "i");
+
+/** Takes notes such as "[Official Video]" and "(feat. ...)" out of a title, but keeps "(... Remix)". */
+function withoutNotes(text) {
+  const isVersion = new RegExp(`\\b(${OTHER_VERSIONS.join("|")})\\b`, "i");
+  const short = text
+    .replace(/\([^()]*\)|\[[^[\]]*\]/g, (part) => (isVersion.test(part) ? part : " "))
+    .replace(/\s(feat|ft)\.?\s.*?(?=\s[-–—]\s|$)/i, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return words(short).length ? short : text;
+}
+
+/** Whether a search result is the song itself, and not a remix, a cover or another song. */
+function isSameSong(entry, name, seconds = 0) {
+  const title = entry.title ?? "";
+  if (unwantedVersions(name).test(title)) return false;
+  // The same recording differs by a few seconds of silence at most, a remix nearly always by more.
+  if (seconds && entry.duration && Math.abs(entry.duration - seconds) > Math.max(8, seconds * 0.06)) return false;
+  const has = new Set(words(`${title} ${entry.uploader ?? ""}`));
+  const [artist, ...rest] = withoutNotes(name).split(/\s[-–—]\s/);
+  if (!rest.length) return words(artist).every((word) => has.has(word));
+  const names = words(artist).filter((word) => !["the", "a", "and", "dj"].includes(word));
+  return words(rest.join(" ")).every((word) => has.has(word)) && (!names.length || names.some((word) => has.has(word)));
+}
+
+/** Sorts search results by how well they fit: the words of the title, the length, and the kind of version. */
 function rank(entries, text, seconds = 0) {
   const wanted = [...new Set(words(text))];
-  const isOther = new RegExp(`\\b(${OTHER_VERSIONS.filter((word) => !new RegExp(`\\b${word}\\b`, "i").test(text)).join("|")})\\b`, "i");
+  const isOther = unwantedVersions(text);
   const score = (entry, index) => {
     const title = entry.title ?? "";
     const has = new Set(words(`${title} ${entry.uploader ?? ""}`));
@@ -60,30 +87,40 @@ async function searchAudius(text) {
 }
 
 /**
- * Plays the best match, skipping songs that are protected or only offered as a 30 second preview.
- * @param {string} text artist and title
+ * Plays the same song from another site. Remixes, covers and other versions are never played in its place.
+ * Songs that are protected or only offered as a 30 second preview are skipped.
+ * @param {string} name "Artist - Title"
  * @param {number} [seconds] length of the song, when it is known
  * @returns the stream, with the song that was found as `found`
  */
-async function streamMatch(text, seconds = 0) {
+async function streamMatch(name, seconds = 0) {
+  const text = withoutNotes(name);
+  let failed = 0;
   const lists = await Promise.all(
     [searchSoundCloud, searchAudius].map((search) =>
       search(text).catch((error) => {
+        failed++;
         console.error(`[music] ${search.name}:`, error.message);
         return [];
       })
     )
   );
-  // First of each site, second of each site and so on, so that neither is preferred.
-  const entries = Array.from({ length: 10 }, (_, index) => lists.map((list) => list[index])).flat().filter(Boolean);
-  if (!entries.length) throw new Error("I found this song nowhere else either");
-  const ranked = rank(entries, text, seconds);
-  // yt-dlp goes through the list and stops after the first song that it can play.
-  const result = await ytdlp.stream(ranked.map((entry) => entry.url), {
-    args: ["--ignore-errors", "--max-downloads", "1"],
-    format: "bestaudio[format_id!*=preview]/best[format_id!*=preview]",
-  });
-  return { ...result, found: ranked.find((entry) => entry.url === result.url) };
+  if (failed === lists.length) throw new Error("YouTube refuses this server, and I could not reach SoundCloud or Audius. Please try again later.");
+  const entries = lists.flat();
+  const same = rank(entries.filter((entry) => isSameSong(entry, name, seconds)), text, seconds);
+  if (same.length) {
+    try {
+      // yt-dlp goes through the list and stops after the first song that it can play.
+      const result = await ytdlp.stream(same.map((entry) => entry.url), {
+        args: ["--ignore-errors", "--max-downloads", "1"],
+        format: "bestaudio[format_id!*=preview]/best[format_id!*=preview]",
+      });
+      return { ...result, found: same.find((entry) => entry.url === result.url) };
+    } catch (error) {
+      console.error(`[music] No match for ${name} could be played: ${error.message}`);
+    }
+  }
+  throw new Error("YouTube refuses this server, and SoundCloud and Audius do not have the original in full. I skipped it instead of playing a remix.");
 }
 
-module.exports = { streamMatch, rank, retryOnce, searchSoundCloud, searchAudius };
+module.exports = { streamMatch, isSameSong, withoutNotes, rank, retryOnce, searchSoundCloud, searchAudius };
