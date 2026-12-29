@@ -22,6 +22,12 @@ const OTHER_VERSIONS = [
 
 const words = (text) => text.toLowerCase().normalize("NFKD").match(/[\p{L}\p{N}]+/gu) ?? [];
 
+// Words that uploads of the original often add. Any other extra word means a cover, a mashup or another version.
+const HARMLESS = new Set([
+  "official", "original", "music", "video", "audio", "lyric", "lyrics", "visualizer", "visualiser", "hd", "hq", "4k", "remaster", "remastered",
+  "album", "single", "version", "explicit", "clean", "full", "song", "track", "soundtrack", "ost", "mv", "from", "the", "a", "and", "by", "with",
+]);
+
 /** Words of other versions that the text itself does not ask for. */
 const unwantedVersions = (text) =>
   new RegExp(`\\b(${OTHER_VERSIONS.filter((word) => !new RegExp(`\\b(${word})\\b`, "i").test(text)).join("|")})\\b`, "i");
@@ -42,6 +48,9 @@ function isSameSong(entry, name, seconds = 0) {
   const title = entry.title ?? "";
   if (unwantedVersions(name).test(title)) return false;
   if (/\s\+\s/.test(title) && !name.includes("+")) return false; // several songs in one
+  const known = new Set(words(name));
+  const extra = words(title.replace(/[([]?\b(feat|ft)\b\.?[^)\]]*[)\]]?/i, " ")).filter((word) => !known.has(word) && !HARMLESS.has(word) && !/^(19|20)\d\d$/.test(word));
+  if (extra.length) return false;
   // The same recording differs by a few seconds of silence at most, a remix nearly always by more.
   if (seconds && entry.duration && Math.abs(entry.duration - seconds) > Math.max(5, seconds * 0.03)) return false;
   const has = new Set(words(`${title} ${entry.uploader ?? ""}`));
@@ -109,7 +118,7 @@ async function streamMatch(name, seconds = 0) {
       })
     )
   );
-  if (failed === lists.length) throw new Error("YouTube refuses this server, and I could not reach SoundCloud or Audius. Please try again later.");
+  if (failed === lists.length) throw new Error("YouTube refused this song, and I could not reach SoundCloud or Audius. Please try again later.");
   const entries = lists.flat();
   const same = rank(entries.filter((entry) => isSameSong(entry, name, seconds)), text, seconds);
   if (same.length) {
@@ -124,7 +133,7 @@ async function streamMatch(name, seconds = 0) {
       console.error(`[music] No match for ${name} could be played: ${error.message}`);
     }
   }
-  throw new Error("YouTube refuses this server, and SoundCloud and Audius do not have the original in full. I skipped it instead of playing a remix.");
+  throw new Error("YouTube refused this song, and I found no original that I can play on SoundCloud or Audius. I skipped it instead of playing another version.");
 }
 
 module.exports = { words, streamMatch, isSameSong, withoutNotes, rank, retryOnce, searchSoundCloud, searchAudius };

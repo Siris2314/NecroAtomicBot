@@ -182,7 +182,7 @@ class Queue {
   }
 
   explainSearch(song) {
-    const text = `🔎 YouTube is refusing this server right now, so I am looking for ${bold(song.name)} on SoundCloud and Audius. This can take a while.`;
+    const text = `🔎 YouTube refused ${bold(song.name)}, so I am looking for the original on SoundCloud and Audius. This can take a while.`;
     if (this.loading) answer(this.loading, text).catch(() => {});
     else if (!this.warned) this.textChannel?.send({ embeds: [note(text)] }).catch(() => {});
     this.warned = true;

@@ -86,8 +86,8 @@ async function search(guildId, text, requestedBy) {
 async function match(guildId, name) {
   const title = withoutNotes(name).split(/\s[-–—]\s/).slice(1).join(" ");
   return (await list(guildId)).find(
-    // Many files are only called like the title, without the artist.
-    (entry) => (title && normal(entry.Name) === normal(title)) || isSameSong({ title: entry.Name }, name)
+    // Many files are only called like the title, without the artist, or start with a track number.
+    ({ Name }) => [Name, Name.replace(/^\d{1,3}[\s.-]+/, "")].some((own) => (title && normal(own) === normal(title)) || isSameSong({ title: own }, name))
   );
 }
 
