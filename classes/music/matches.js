@@ -16,7 +16,8 @@ const OTHER_VERSIONS = [
   "remix", "cover", "edit", "bootleg", "mashup", "vs", "flip", "karaoke", "instrumental", "acapella", "freestyle", "parody", "nightcore",
   "slowed", "sped", "speed", "reverb", "bass boosted", "8-?d", "live", "tutorial", "type beat", "(?<!original )mix",
   "rework", "refix", "re-?fix", "vip", "dub", "tribute", "demo", "piano", "guitar", "orchestral", "lo-?fi", "8-?bit", "chopped", "screwed",
-  "pitched", "afro house", "1 hour", "loop", "reaction", "snippet", "preview",
+  "pitched", "afro house", "1 hour", "loop", "reaction", "snippet", "preview", "inst", "fixed", "medley", "remake", "extended",
+  "(?<!original |album |single )version", "prologue", "unreleased", "leak(ed)?", "ai",
 ];
 
 const words = (text) => text.toLowerCase().normalize("NFKD").match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -40,8 +41,9 @@ function withoutNotes(text) {
 function isSameSong(entry, name, seconds = 0) {
   const title = entry.title ?? "";
   if (unwantedVersions(name).test(title)) return false;
+  if (/\s\+\s/.test(title) && !name.includes("+")) return false; // several songs in one
   // The same recording differs by a few seconds of silence at most, a remix nearly always by more.
-  if (seconds && entry.duration && Math.abs(entry.duration - seconds) > Math.max(8, seconds * 0.06)) return false;
+  if (seconds && entry.duration && Math.abs(entry.duration - seconds) > Math.max(5, seconds * 0.03)) return false;
   const has = new Set(words(`${title} ${entry.uploader ?? ""}`));
   const [artist, ...rest] = withoutNotes(name).split(/\s[-–—]\s/);
   if (!rest.length) return words(artist).every((word) => has.has(word));
@@ -53,12 +55,14 @@ function isSameSong(entry, name, seconds = 0) {
 function rank(entries, text, seconds = 0) {
   const wanted = [...new Set(words(text))];
   const isOther = unwantedVersions(text);
+  // An upload by the artist is more likely to be the original.
+  const isArtist = ({ uploader }) => words(uploader ?? "").length > 0 && words(uploader).every((word) => wanted.includes(word));
   const score = (entry, index) => {
     const title = entry.title ?? "";
     const has = new Set(words(`${title} ${entry.uploader ?? ""}`));
     const missing = wanted.length ? wanted.filter((word) => !has.has(word)).length / wanted.length : 0;
     const difference = seconds && entry.duration ? Math.min(1, Math.abs(entry.duration - seconds) / seconds) : 0;
-    return missing + 2 * difference + (isOther.test(title) ? 0.4 : 0) + index * 0.005;
+    return missing + 2 * difference + (isOther.test(title) ? 0.4 : 0) - (isArtist(entry) ? 0.1 : 0) + index * 0.005;
   };
   return entries
     .map((entry, index) => ({ entry, score: score(entry, index) }))
@@ -123,4 +127,4 @@ async function streamMatch(name, seconds = 0) {
   throw new Error("YouTube refuses this server, and SoundCloud and Audius do not have the original in full. I skipped it instead of playing a remix.");
 }
 
-module.exports = { streamMatch, isSameSong, withoutNotes, rank, retryOnce, searchSoundCloud, searchAudius };
+module.exports = { words, streamMatch, isSameSong, withoutNotes, rank, retryOnce, searchSoundCloud, searchAudius };

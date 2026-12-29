@@ -4,6 +4,7 @@ const {
 } = require("@discordjs/voice");
 const { MessageFlags } = require("discord.js");
 const { streamDirect } = require("./direct");
+const library = require("./library");
 const { LOOP_NAMES, addedCard, bold, count, note, nowPlayingCard, playedCard, playlistCard, problem, queuePages } = require("./embeds");
 const { answer, controls } = require("./helpers");
 const { streamMatch } = require("./matches");
@@ -139,7 +140,23 @@ class Queue {
   }
 
   async open(song) {
+    if (song.library) {
+      const { stream, stop } = await streamDirect(null, { file: await library.pathOf(this.guild.id, song.library) });
+      return { stream, stop };
+    }
     if (song.direct) return streamDirect(song.url, { live: song.live });
+    const own = await library.match(this.guild.id, song.name).catch((error) => {
+      console.error("[library]", error.message);
+      return null;
+    });
+    if (own) {
+      try {
+        const { stream, stop } = await streamDirect(null, { file: library.fileOf(own) });
+        return { stream, stop, found: { site: "Library", title: own.Name, duration: own.Seconds } };
+      } catch (error) {
+        console.error(`[library] ${own.Name}: ${error.message}`);
+      }
+    }
     let blocked = Boolean(song.youtubeBlocked);
     if (blocked) {
       // Already refused when the link was looked up.
