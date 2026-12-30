@@ -17,9 +17,9 @@ const CATEGORIES = {
   serversetup: { name: "Server setup", emoji: "🔧", about: "Welcome messages, captcha, filters and starboard" },
   giveaway: { name: "Giveaways", emoji: "🎉", about: "Start, pause and reroll giveaways" },
   levels: { name: "Levels", emoji: "📜", about: "Ranks and the leaderboard" },
-  fun: { name: "Fun", emoji: "🎮", about: "Guessing games, jokes and anime" },
+  fun: { name: "Fun", emoji: "🎮", about: "Guessing games, Pokémon, jokes and anime" },
   images: { name: "Images", emoji: "🖼️", about: "Edit pictures and make memes" },
-  gameinfo: { name: "Game info", emoji: "🕹️", about: "Genshin, Pokémon and League of Legends" },
+  gaming: { name: "Gaming", emoji: "🕹️", about: "League of Legends and Valorant" },
   utility: { name: "Utility", emoji: "🛠️", about: "Search, translate, to-do lists and server info" },
   owner: { name: "Owner", emoji: "🔒", about: "Only for the owner of the bot" },
 };

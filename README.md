@@ -12,7 +12,7 @@
                - Levels: Commands for the leveling system
                - Utility: Utility commands for users, i.e. serverinfo, whois(user information)
                - Images: Powerful image manipulation commands
-               - Gameinfo: Game information commands,currently only Genshin Impact and League Commands Available
+               - Gaming: League of Legends profiles, matches, champions and items, and Valorant agents, weapons and maps
                - Music: Plays YouTube, Spotify, SoundCloud, Bandcamp and Mixcloud links, audio files and radio stations in voice channels, with queues, lyrics and buttons. `library` keeps your own audio files
                
 #### Please contact us if you would like any features you would like added to the bot!               
@@ -49,3 +49,5 @@ docker compose up -d --build
 **[docs/HOSTING.md](docs/HOSTING.md)** explains every step, including how to keep the bot online for free.
 
 After changing a command, `npm run check` loads everything and checks the slash commands. It needs no token.
+
+This bot isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
