@@ -51,6 +51,7 @@ const plain = (html) =>
   String(html ?? "")
     .replace(/<br\s*\/?>|<\/li>/gi, "\n")
     .replace(/<[^>]+>/g, "")
+    .replace(/%i:\w+%\s*/g, "") // names of small pictures
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/\n{2,}/g, "\n")

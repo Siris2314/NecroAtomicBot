@@ -7,11 +7,16 @@ const round = (number) => Math.round(number * 10) / 10;
 module.exports = {
   name: "valweapon",
   description: "Shows the price and damage of a Valorant weapon",
-  usage: "<weapon>",
+  usage: "<weapon or type>",
   execute: guarded(async (message, args) => {
     const weapons = await getWeapons();
     if (!args.length) return reply(message, valorantCard().setTitle("Valorant weapons").setDescription(`${truncate(weapons.map(({ displayName }) => displayName).join(" · "), 3000)}\n\nAdd a name to see the damage.`));
     const weapon = findByName(weapons, args.join(" "), ({ displayName }) => displayName);
+    const type = weapon ? undefined : findByName(weapons.filter(({ shopData }) => shopData?.categoryText), args.join(" "), ({ shopData }) => shopData.categoryText)?.shopData.categoryText;
+    if (type) {
+      const lines = weapons.filter(({ shopData }) => shopData?.categoryText === type).map(({ displayName, shopData }) => `**${displayName}** · ${shopData.cost ? `${shopData.cost} credits` : "Free"}`);
+      return reply(message, valorantCard().setTitle(type).setDescription(lines.join("\n")));
+    }
     if (!weapon) throw new GameError("I don't know that weapon.");
     const { weaponStats: stats, shopData: shop } = weapon;
     const embed = valorantCard()

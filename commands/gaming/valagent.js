@@ -1,4 +1,4 @@
-const { GameError, findByName, guarded, reply } = require("../../classes/gaming");
+const { GameError, findByName, guarded, plain, reply } = require("../../classes/gaming");
 const { random, truncate } = require("../../classes/util");
 const { getAgents, valorantCard } = require("../../classes/valorant");
 
@@ -24,9 +24,9 @@ module.exports = {
       valorantCard()
         .setAuthor({ name: isRandom ? "🎲 You play" : agent.role?.displayName ?? "Agent" })
         .setTitle(agent.displayName)
-        .setDescription(truncate(agent.description, 1000) || null)
+        .setDescription(truncate(plain(agent.description), 1000) || null)
         .setThumbnail(agent.displayIcon)
-        .addFields(agent.abilities.map((ability) => ({ name: `${KEYS[ability.slot] ?? ability.slot} · ${ability.displayName}`, value: truncate(ability.description, 700) || "\u200b" })))
+        .addFields(agent.abilities.map((ability) => ({ name: `${KEYS[ability.slot] ?? ability.slot} · ${ability.displayName}`, value: truncate(plain(ability.description), 700) || "\u200b" })))
     );
   }),
 };
