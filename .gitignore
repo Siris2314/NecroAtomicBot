@@ -9,3 +9,4 @@ internal
 data
 eng.traineddata
 .DS_Store
+*cookies*.txt

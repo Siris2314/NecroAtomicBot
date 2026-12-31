@@ -8,3 +8,4 @@ images
 database.sqlite
 *.md
 docker-compose.yml
+**/*cookies*.txt
