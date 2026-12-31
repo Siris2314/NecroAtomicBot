@@ -4,6 +4,9 @@ const { BlockList } = require("node:net");
 // Small wrapper around Node's built-in fetch: timeout, status check and body parsing.
 const USER_AGENT = "Mozilla/5.0 (X11; Linux x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
 
+// Some sites refuse programs that look like a browser, but let a bot in that says what it is.
+const BOT_HEADERS = { "User-Agent": "DiscordBot (https://github.com/Siris2314/NecroAtomicBot, 3.0.0)" };
+
 const MAX_FILE = 25 * 1024 * 1024;
 
 const PRIVATE = new BlockList();
@@ -98,6 +101,7 @@ async function getPublicFile(url, { timeout = 20_000, maxSize = MAX_FILE } = {})
 }
 
 module.exports = {
+  BOT_HEADERS,
   assertPublic,
   openPublic,
   getPublicFile,

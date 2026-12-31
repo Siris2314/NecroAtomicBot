@@ -72,19 +72,6 @@ async function petpet(user) {
   });
 }
 
-async function rainbow(user) {
-  const canvas = pictureCanvas(await loadAvatar(user, 512));
-  const ctx = canvas.getContext("2d");
-  const colors = ["#e40303", "#ff8c00", "#ffed00", "#008026", "#24408e", "#732982"];
-  const stripe = canvas.height / colors.length;
-  ctx.globalAlpha = 0.45;
-  colors.forEach((color, i) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(0, i * stripe, canvas.width, stripe);
-  });
-  return toPNG(canvas);
-}
-
 /** Recolours an avatar, keeping its light and dark parts. */
 async function colorify(user, hex) {
   const canvas = pictureCanvas(await loadAvatar(user, 512));
@@ -377,5 +364,5 @@ async function logo({ svg, hex }) {
 }
 
 module.exports = {
-  colorify, crewmate, deepFry, emojiRows, logo, magik, oogway, petpet, pie, progress, rainbow, ship, simpCard, spinningAvatar, swatch, tweet, whoWouldWin,
+  colorify, crewmate, deepFry, emojiRows, logo, magik, oogway, petpet, pie, progress, ship, simpCard, spinningAvatar, swatch, tweet, whoWouldWin,
 };

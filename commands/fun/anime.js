@@ -39,7 +39,7 @@ module.exports = {
     return message.channel.send({
       embeds: [
         new EmbedBuilder()
-          .setAuthor({ name: truncate(`My Anime List search result for ${query}`, 256) })
+          .setAuthor({ name: truncate(`${anime.site} search result for ${query}`, 256) })
           .setTitle(truncate(anime.title, 256))
           .setURL(anime.url)
           .setThumbnail(anime.images.jpg.large_image_url)
