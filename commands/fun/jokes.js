@@ -3,7 +3,8 @@ const { getJSON } = require("../../classes/http");
 
 const SOURCES = [
   async () => {
-    const { setup, delivery } = await getJSON("https://v2.jokeapi.dev/joke/Any?safe-mode", { query: { type: "twopart" }, timeout: 8_000 });
+    // Written out, because "safe-mode=" with an equals sign does not switch it on.
+    const { setup, delivery } = await getJSON("https://v2.jokeapi.dev/joke/Any?type=twopart&safe-mode", { timeout: 8_000 });
     return { setup, punchline: delivery };
   },
   () => getJSON("https://official-joke-api.appspot.com/random_joke", { timeout: 8_000 }),

@@ -1,7 +1,7 @@
 // Anime and manga lookups: MyAnimeList (through Jikan), AniList, Kitsu and trace.moe.
 const { EmbedBuilder } = require("discord.js");
 const striptags = require("striptags");
-const { BOT_HEADERS, getJSON } = require("./http");
+const { BOT_HEADERS, getBuffer, getJSON } = require("./http");
 const { truncate } = require("./util");
 
 const JIKAN = "https://api.jikan.moe/v4";
@@ -189,6 +189,8 @@ async function traceEmbed(imageUrl, { adult = false } = {}) {
     .setColor(media.coverImage.color ?? 0xffffff);
 }
 
+const MAX_GIF = 9 * 1024 * 1024; // Discord takes uploads of up to 10 MB
+
 const GIFS = [
   async (action) => (await getJSON(`https://nekos.best/api/v2/${action}`, { headers: BOT_HEADERS, timeout: 8_000 })).results[0].url,
   async (action) =>
@@ -200,7 +202,8 @@ const GIFS = [
 async function reactionGif(action) {
   for (const find of GIFS) {
     try {
-      return await find(action);
+      const gif = await getBuffer(await find(action), { headers: BOT_HEADERS, timeout: 10_000 });
+      if (gif.length <= MAX_GIF) return gif;
     } catch (error) {
       console.error(`${action} gif:`, error.message);
     }
@@ -208,9 +211,14 @@ async function reactionGif(action) {
   return null;
 }
 
-/** The picture message that hug, kiss and bonk answer with. */
-const reactionEmbed = async (action, title) =>
-  new EmbedBuilder().setImage(await reactionGif(action)).setColor("#2F3136").setTitle(truncate(title, 256)).setTimestamp();
+/** The message that hug, kiss and bonk answer with. The gif is uploaded, because nekos.best refuses links from other sites. */
+async function reaction(action, title) {
+  const embed = new EmbedBuilder().setColor("#2F3136").setTitle(truncate(title, 256)).setTimestamp();
+  const gif = await reactionGif(action);
+  if (!gif) return { embeds: [embed] };
+  const name = `${action}.gif`;
+  return { embeds: [embed.setImage(`attachment://${name}`)], files: [{ attachment: gif, name }] };
+}
 
 async function searchManga(text) {
   const { data } = await getJSON("https://kitsu.app/api/edge/manga", {
@@ -221,5 +229,5 @@ async function searchManga(text) {
 }
 
 module.exports = {
-  anilistEmbed, malCharacters, malStaff, reactionEmbed, searchAnilist, searchMal, searchManga, traceEmbed, trailerUrl,
+  anilistEmbed, malCharacters, malStaff, reaction, searchAnilist, searchMal, searchManga, traceEmbed, trailerUrl,
 };

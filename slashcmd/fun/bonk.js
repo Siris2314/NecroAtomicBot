@@ -1,5 +1,5 @@
 const { ApplicationCommandOptionType } = require("discord.js");
-const { reactionEmbed } = require("../../classes/anime");
+const { reaction } = require("../../classes/anime");
 
 module.exports = {
   name: "bonk",
@@ -7,6 +7,6 @@ module.exports = {
   options: [{ name: "user", description: "User to bonk", type: ApplicationCommandOptionType.User, required: true }],
   run: async (client, interaction) => {
     const user = interaction.options.getUser("user");
-    await interaction.followUp({ embeds: [await reactionEmbed("bonk", `${interaction.user.username} bonks ${user.username}`)] });
+    await interaction.followUp(await reaction("bonk", `${interaction.user.username} bonks ${user.username}`));
   },
 };
