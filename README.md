@@ -49,5 +49,3 @@ docker compose up -d --build
 **[docs/HOSTING.md](docs/HOSTING.md)** explains every step, including how to keep the bot online for free.
 
 After changing a command, `npm run check` loads everything and checks the slash commands. It needs no token.
-
-This bot isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
