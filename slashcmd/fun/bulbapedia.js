@@ -1,5 +1,5 @@
 const { ApplicationCommandOptionType, EmbedBuilder } = require("discord.js");
-const { getJSON } = require("../../classes/http");
+const { BOT_HEADERS, getJSON } = require("../../classes/http");
 const { truncate } = require("../../classes/util");
 
 module.exports = {
@@ -12,6 +12,7 @@ module.exports = {
         action: "query", generator: "search", gsrsearch: interaction.options.getString("query"), gsrlimit: 1,
         prop: "extracts|pageimages|info", inprop: "url", exintro: 1, explaintext: 1, pithumbsize: 300, format: "json", formatversion: 2,
       },
+      headers: BOT_HEADERS,
     });
     const page = query?.pages?.[0];
     if (!page) return interaction.followUp("Could not find any results.");

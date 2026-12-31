@@ -11,7 +11,7 @@ module.exports = {
   run: async (client, interaction) => {
     const anime = await searchMal(interaction.options.getString("query"), { adult: interaction.channel.nsfw });
     if (!anime) return interaction.followUp("No anime found");
-    const [characters, staff] = await Promise.all([malCharacters(anime.mal_id).catch(() => []), malStaff(anime.mal_id).catch(() => [])]);
+    const [characters, staff] = await Promise.all([malCharacters(anime).catch(() => []), malStaff(anime).catch(() => [])]);
     const pair = (title, values) => ({
       name: `__${title}:__`,
       value: Object.entries(values).map(([name, value]) => `**${name}:** ${value ?? "Unknown"}`).join("\n"),

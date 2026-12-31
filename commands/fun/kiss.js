@@ -1,4 +1,4 @@
-const { reactionEmbed } = require("../../classes/anime");
+const { reaction } = require("../../classes/anime");
 const { findMember } = require("../../classes/target");
 
 module.exports = {
@@ -9,6 +9,6 @@ module.exports = {
     const target = await findMember(message, args[0]);
     if (!target) return message.channel.send("Who Will U Kiss? 💗");
     if (target.id === message.author.id) return message.channel.send("You can't kiss yourself!");
-    return message.channel.send({ embeds: [await reactionEmbed("kiss", `${message.author.username} kisses ${target.user.username} 💖`)] });
+    return message.channel.send(await reaction("kiss", `${message.author.username} kisses ${target.user.username} 💖`));
   },
 };
