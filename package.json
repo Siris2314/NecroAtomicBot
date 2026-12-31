@@ -8,6 +8,7 @@
     "@napi-rs/canvas": "^1.2.1",
     "@tensorflow/tfjs": "^4.22.0",
     "@tesseract.js-data/eng": "^1.0.0",
+    "akinator-client": "^1.5.0",
     "canvacord": "^5.4.10",
     "decancer": "^4.1.0",
     "discord-backup": "^3.4.0",
