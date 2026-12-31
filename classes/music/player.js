@@ -15,6 +15,7 @@ const { formatSeconds, shuffle, truncate } = require("../util");
 
 const IDLE_TIME = 10 * 60_000;
 const EMPTY_TIME = 30_000;
+const PRELOAD_AFTER = 10_000; // the song that has just started goes first
 const REPEAT = { OFF: 0, SONG: 1, QUEUE: 2 };
 
 class Queue {
@@ -32,6 +33,7 @@ class Queue {
     this.match = null; // { song, shown } when another site plays the song
     this.loading = null; // the command whose answer turns into the first card
     this.card = null; // { song, message, over } of the song that is playing
+    this.next = null; // { song, source } of the song that is loaded early
     this.turn = 0; // goes up with every song change, so that late results of skipped songs are ignored
 
     this.audio = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Play } });
@@ -107,6 +109,49 @@ class Queue {
     }
     answer(interaction, reply).catch(() => {});
     if (wasEmpty) this.play();
+    else this.planPreload();
+  }
+
+  /** The song that plays when the current one ends. */
+  get upNext() {
+    if (this.repeatMode === REPEAT.SONG) return this.songs[0];
+    return this.songs[1] ?? (this.repeatMode === REPEAT.QUEUE ? this.songs[0] : undefined);
+  }
+
+  planPreload() {
+    clearTimeout(this.preloadTimer);
+    this.preloadTimer = setTimeout(() => this.preload(), PRELOAD_AFTER);
+  }
+
+  /** Loads the next song while this one plays, so that there is no gap between them. */
+  preload() {
+    const song = this.upNext;
+    if (this.destroyed || !this.current || this.next?.song === song) return;
+    this.dropNext();
+    // Files start quickly, and a radio station would be behind by the time it is on.
+    if (!song || song.direct || song.library) return;
+    const source = this.open(song, { early: true });
+    source.catch((error) => console.error(`[music] Could not load ${song.name} early:`, error.message));
+    this.next = { song, source };
+  }
+
+  /** Gives the song that was loaded early, or null when it is another one or did not load. */
+  async takeNext(song) {
+    const { next } = this;
+    if (next?.song !== song) {
+      this.dropNext();
+      return null;
+    }
+    this.next = null;
+    const source = await next.source.catch(() => null);
+    if (!source?.details?.live) return source;
+    source.stop(); // a live stream has to start from now
+    return null;
+  }
+
+  dropNext() {
+    this.next?.source.then(({ stop }) => stop(), () => {});
+    this.next = null;
   }
 
   /** Posts a message, in place of the "Loading" answer when there is one. */
@@ -139,7 +184,8 @@ class Queue {
     card?.message.then((message) => message?.edit({ embeds: [card.over], components: [] })).catch(() => {});
   }
 
-  async open(song) {
+  /** @param {{ early?: boolean }} [options] early: another song is still playing, so members are not told about the search */
+  async open(song, { early = false } = {}) {
     if (song.library) {
       const { stream, stop } = await streamDirect(null, { file: await library.pathOf(this.guild.id, song.library) });
       return { stream, stop };
@@ -157,10 +203,8 @@ class Queue {
         console.error(`[library] ${own.Name}: ${error.message}`);
       }
     }
-    let blocked = Boolean(song.youtubeBlocked);
-    if (blocked) {
-      // Already refused when the link was looked up.
-    } else if (!song.search && song.url) {
+    let blocked = false;
+    if (!song.search && song.url) {
       try {
         return await ytdlp.stream(song.url);
       } catch (error) {
@@ -177,8 +221,8 @@ class Queue {
       }
     }
     // YouTube often refuses servers in data centres, so look for the same song elsewhere.
-    if (blocked) this.explainSearch(song);
-    return streamMatch(song.name, song.seconds);
+    if (blocked && !early) this.explainSearch(song);
+    return streamMatch(song.name, song.seconds || (await resolver.findLength(song.name)));
   }
 
   explainSearch(song) {
@@ -190,11 +234,13 @@ class Queue {
 
   async play() {
     clearTimeout(this.idleTimer);
+    clearTimeout(this.preloadTimer);
     const turn = ++this.turn;
     this.stopCurrent();
     const song = this.songs[0];
     if (this.destroyed) return;
     if (!song) {
+      this.dropNext();
       this.retireCard();
       this.endLoading("The song was removed.");
       this.idleTimer = setTimeout(() => this.destroy(), IDLE_TIME);
@@ -203,7 +249,7 @@ class Queue {
 
     let source;
     try {
-      source = await this.open(song);
+      source = (await this.takeNext(song)) ?? (await this.open(song));
     } catch (error) {
       if (turn !== this.turn || this.destroyed) return;
       this.post(problem(`I could not play ${bold(song.name)}: ${truncate(error.message, 300)}`));
@@ -226,11 +272,12 @@ class Queue {
     resource.volume.setVolume(this.volume / 100);
     this.current = { resource, stop: source.stop };
     this.audio.play(resource);
-    const { details } = source;
-    if (details?.seconds) Object.assign(song, { seconds: details.seconds, duration: formatSeconds(details.seconds) });
+    const { details, found } = source;
+    // The length of a match belongs to the match.
+    if (details?.seconds && !found) Object.assign(song, { seconds: details.seconds, duration: formatSeconds(details.seconds) });
+    if (details?.live && !song.live) song.duration = "LIVE";
     if (details?.title && !song.live) song.name = details.artist ? `${details.artist} - ${details.title}` : details.title;
     // Show where a match from another site comes from.
-    const { found } = source;
     this.match = found && {
       song,
       shown: {
@@ -243,6 +290,7 @@ class Queue {
       },
     };
     this.showCard();
+    this.planPreload();
   }
 
   stopCurrent() {
@@ -271,17 +319,29 @@ class Queue {
   }
 
   setPaused(paused) { return paused ? this.audio.pause() : this.audio.unpause(); }
-  setRepeatMode(mode) { this.repeatMode = mode; }
+  setRepeatMode(mode) {
+    this.repeatMode = mode;
+    this.planPreload();
+  }
   setVolume(volume) {
     this.volume = volume;
     this.current?.resource.volume.setVolume(volume / 100);
   }
-  shuffle() { this.songs = [...this.songs.slice(0, 1), ...shuffle(this.songs.slice(1))]; }
-  clearQueue() { this.songs.length = Math.min(1, this.songs.length); }
+  shuffle() {
+    this.songs = [...this.songs.slice(0, 1), ...shuffle(this.songs.slice(1))];
+    this.planPreload();
+  }
+  clearQueue() {
+    this.songs.length = Math.min(1, this.songs.length);
+    this.planPreload();
+  }
   remove(index) {
     const [song] = this.songs.slice(index, index + 1);
     if (index === 0) this.advanceAfterRemoval();
-    else this.songs.splice(index, 1);
+    else {
+      this.songs.splice(index, 1);
+      this.planPreload();
+    }
     return song;
   }
   advanceAfterRemoval() {
@@ -299,6 +359,8 @@ class Queue {
     this.turn++;
     clearTimeout(this.idleTimer);
     clearTimeout(this.emptyTimer);
+    clearTimeout(this.preloadTimer);
+    this.dropNext();
     this.retireCard();
     this.endLoading("The music was stopped.");
     this.songs = [];

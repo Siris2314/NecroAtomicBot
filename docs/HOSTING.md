@@ -119,7 +119,8 @@ The bot then plays the closest match from SoundCloud or Audius and says so. To g
   sudo docker compose exec -u root bot chown node:node /data/cookies.txt
   ```
 
-  Cookies expire, so this may have to be repeated.
+  This needs no restart. Cookies expire, so it may have to be repeated.
+  Close the private window after the export and do not use that login again, or the cookies stop working sooner.
 
 ## If something does not work
 

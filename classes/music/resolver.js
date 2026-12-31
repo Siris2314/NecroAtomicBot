@@ -81,8 +81,8 @@ async function findLength(name) {
 }
 
 /**
- * YouTube still tells a refused server the title of a video through its public preview service.
- * The player uses that title to find the song on another site.
+ * YouTube's public preview service answers at once, and also when YouTube refuses the server. The player can then find
+ * the song on another site by its title. The length is not in the preview: it is known when the song loads.
  */
 async function fromPreview(url, requestedBy) {
   const { title, author_name: channel = "", thumbnail_url: thumbnail } = await getJSON("https://www.youtube.com/oembed", {
@@ -92,16 +92,13 @@ async function fromPreview(url, requestedBy) {
   const name = cleanName(title);
   // YouTube names the channels it makes for artists "Artist - Topic", and their titles leave the artist out.
   const artist = channel.match(/^(.+) - Topic$/)?.[1];
-  const fullName = artist ? `${artist} - ${name}` : name;
-  const seconds = await findLength(fullName);
   return {
-    name: fullName,
+    name: artist ? `${artist} - ${name}` : name,
     author: artist ?? channel,
     url: url.href,
-    seconds,
-    duration: seconds ? formatSeconds(seconds) : "Unknown",
+    seconds: 0,
+    duration: "Unknown",
     thumbnail: thumbnail ?? null,
-    youtubeBlocked: true,
     requestedBy,
   };
 }
@@ -122,18 +119,22 @@ function isPlaylistLink(url) {
 
 async function fromLink(url, requestedBy) {
   const isPlaylist = isPlaylistLink(url);
+  const isYouTube = YOUTUBE_HOSTS.test(url.hostname);
+  if (isYouTube && !isPlaylist) {
+    try {
+      return { songs: [await fromPreview(url, requestedBy)] };
+    } catch (error) {
+      console.error("[music] YouTube preview:", error.message); // some videos have none
+    }
+  }
   let data;
   try {
     data = await ytdlp.info(url.href, isPlaylist ? ["--flat-playlist", "--playlist-end", String(MAX_PLAYLIST)] : ["--no-playlist"]);
   } catch (error) {
-    if (!error.blocked || !YOUTUBE_HOSTS.test(url.hostname)) throw error;
+    if (!error.blocked || !isYouTube) throw error;
     console.error(`[music] ${url.href}: ${error.message}`);
     if (isPlaylist) throw new UserError("YouTube is refusing this server right now, so I cannot open that playlist. A Spotify playlist may still work.");
-    const song = await fromPreview(url, requestedBy).catch((reason) => {
-      console.error("[music] YouTube preview:", reason.message);
-      throw new UserError("YouTube is refusing this server right now, so I cannot open that video. Please try a SoundCloud link.");
-    });
-    return { songs: [song] };
+    throw new UserError("YouTube is refusing this server right now, so I cannot open that video. Please try a SoundCloud link.");
   }
   if (!data.entries) return { songs: [toSong(data, requestedBy)] };
   const songs = data.entries.filter(isPlayable).map((entry) => toSong(entry, requestedBy));
@@ -181,4 +182,4 @@ async function search(text, limit = 10, requestedBy = null) {
   return retryOnce(() => run("scsearch"));
 }
 
-module.exports = { resolve, fromFile, search, cleanName, parseUrl, UserError };
+module.exports = { resolve, findLength, fromFile, search, cleanName, parseUrl, UserError };
