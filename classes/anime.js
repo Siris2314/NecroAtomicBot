@@ -169,7 +169,12 @@ const malStaff = peopleOf("staff");
 /** Finds the anime a screenshot was taken from and describes it. */
 async function traceEmbed(imageUrl, { adult = false } = {}) {
   // Sent as a file, because trace.moe cannot open every link.
-  const { result } = await getJSON("https://api.trace.moe/search", { method: "POST", body: await getPublicFile(imageUrl), timeout: 60_000 });
+  const { result } = await getJSON("https://api.trace.moe/search", {
+    method: "POST",
+    headers: { "Content-Type": "image/jpeg" }, // it refuses files without a type, but reads other kinds as well
+    body: await getPublicFile(imageUrl),
+    timeout: 60_000,
+  });
   if (!result?.length) return null;
   const [found] = result;
   const sure = found.similarity >= 0.9; // trace.moe says that results below 90% are most likely wrong
