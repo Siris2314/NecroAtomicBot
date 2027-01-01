@@ -21,8 +21,10 @@ const ENGLISH = new Set("US GB AU CA IN IE NZ ZA SG MY PH PK NG KE GH BW ET IL N
 async function fromGoogleNews(name, country) {
   const code = country.toUpperCase();
   const english = ENGLISH.has(code);
-  const url = `https://news.google.com/rss${english ? "" : `/headlines/section/geo/${encodeURIComponent(name)}`}`;
-  const query = english ? { hl: `en-${code}`, gl: code, ceid: `${code}:en` } : { hl: "en-US", gl: "US", ceid: "US:en" };
+  const url = `https://news.google.com/rss${english ? "" : "/search"}`;
+  const query = english
+    ? { hl: `en-${code}`, gl: code, ceid: `${code}:en` }
+    : { q: `intitle:"${name}" when:7d`, hl: "en-US", gl: "US", ceid: "US:en" };
   const load = () => getText(url, { query });
   // Google sometimes refuses a request and answers the next one.
   const xml = await load().catch(() => sleep(1_500).then(load));
