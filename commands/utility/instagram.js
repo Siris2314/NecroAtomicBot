@@ -1,9 +1,19 @@
 const { EmbedBuilder } = require("discord.js");
-const { getJSON } = require("../../classes/http");
-const paginate = require("../../classes/paginator");
+const { getJSON, getPublicFile } = require("../../classes/http");
 const { truncate } = require("../../classes/util");
 
 const number = (value) => (value ?? 0).toLocaleString("en-US");
+
+/** A picture as a file, because Instagram does not let Discord show its links. */
+const picture = async (url, name) => {
+  if (!url) return null;
+  try {
+    return { attachment: await getPublicFile(url, { timeout: 10_000, maxSize: 4 * 1024 * 1024 }), name };
+  } catch (error) {
+    console.error("instagram picture:", error.message);
+    return null;
+  }
+};
 
 module.exports = {
   name: "instagram",
@@ -12,52 +22,41 @@ module.exports = {
   async execute(message, args) {
     const username = args[0]?.replace(/^@/, "");
     if (!/^[\w.]{1,30}$/.test(username ?? "")) return message.channel.send("Please Enter a username to find");
+    // Instagram itself refuses bots, so the profile comes from SerpApi.
+    if (!process.env.serpapi) return message.channel.send("This command needs a free key from https://serpapi.com in the `serpapi` setting.");
     const url = `https://www.instagram.com/${username}/`;
-    const session = process.env.instaID;
-    let user;
+    await message.channel.sendTyping();
+    let data;
     try {
-      const { data } = await getJSON("https://www.instagram.com/api/v1/users/web_profile_info/", {
-        query: { username },
-        headers: { "X-IG-App-ID": "936619743392459", ...(session ? { Cookie: `sessionid=${session}` } : {}) },
-      });
-      user = data.user;
+      data = await getJSON("https://serpapi.com/search.json", { query: { engine: "instagram_profile", profile_id: username, api_key: process.env.serpapi } });
+      if (data.error && !/not found/i.test(data.error)) throw new Error(data.error);
     } catch (error) {
-      // Instagram only answers requests with a login since 2026.
+      // Also happens when the searches of this month are used up.
       console.error("instagram:", error.message);
-      return message.channel.send(`Instagram does not show profile details to bots any more. Here is the profile: ${url}`);
+      return message.channel.send(`I cannot look up profiles right now. Here is the link: ${url}`);
     }
-    if (!user) return message.channel.send("Couldnt look into user");
+    const user = data.profile_results;
+    if (!user) return message.channel.send("I could not find that Instagram profile");
 
-    const heading = truncate(`${user.full_name || username} (@${username}) ${user.is_verified ? "✔️" : ""}${user.is_private ? "🔒" : ""}`, 256);
-    const base = () =>
-      new EmbedBuilder()
-        .setTitle("**Instagram**")
-        .setURL(url)
-        .setColor("Random")
-        .setTimestamp()
-        .setFooter({ text: message.author.tag, iconURL: message.author.displayAvatarURL() });
-    const media = user.edge_owner_to_timeline_media;
-    const pages = [
-      base()
-        .setThumbnail(user.profile_pic_url_hd)
-        .addFields(
-          { name: heading, value: truncate(`${user.biography} ${url}`, 1024) },
-          { name: "TotalPosts", value: number(media?.count), inline: true },
-          { name: "Followers", value: number(user.edge_followed_by?.count), inline: true },
-          { name: "Followings", value: number(user.edge_follow?.count), inline: true }
-        ),
-    ];
-    const post = media?.edges?.[0]?.node;
+    const [post] = user.posts ?? [];
+    const [avatar, latest] = await Promise.all([picture(user.profile_pic_url, "avatar.jpg"), picture(post?.display_url, "post.jpg")]);
+    const embed = new EmbedBuilder()
+      .setTitle(truncate(`${user.full_name || username} (@${username})${user.is_verified ? " ✔️" : ""}${user.is_private ? " 🔒" : ""}`, 256))
+      .setURL(url)
+      .setDescription(truncate(user.biography, 2000) || null)
+      .setColor("#E1306C")
+      .addFields(
+        { name: "Followers", value: number(user.followers), inline: true },
+        { name: "Following", value: number(user.following), inline: true }
+      )
+      .setThumbnail(avatar ? "attachment://avatar.jpg" : null)
+      .setImage(latest ? "attachment://post.jpg" : null)
+      .setFooter({ text: message.author.tag, iconURL: message.author.displayAvatarURL() })
+      .setTimestamp();
     if (post) {
-      pages.push(
-        base()
-          .setImage(post.thumbnail_src)
-          .addFields(
-            { name: heading, value: `https://www.instagram.com/p/${post.shortcode}` },
-            { name: "Stats", value: `❤️ : \`${number(post.edge_liked_by?.count)}\` 📋: \`${number(post.edge_media_to_comment?.count)}\`` }
-          )
-      );
+      const link = `https://www.instagram.com/p/${post.shortcode}/`;
+      embed.addFields({ name: "Latest post", value: `${truncate(post.media_captions?.[0], 300)}\n[Open the post](${link})`.trim() });
     }
-    return paginate(message, pages);
+    return message.channel.send({ embeds: [embed], files: [avatar, latest].filter(Boolean) });
   },
 };
