@@ -1,7 +1,7 @@
 // Anime and manga lookups: MyAnimeList (through Jikan), AniList, Kitsu and trace.moe.
 const { EmbedBuilder } = require("discord.js");
 const striptags = require("striptags");
-const { BOT_HEADERS, getBuffer, getJSON } = require("./http");
+const { BOT_HEADERS, getBuffer, getJSON, getPublicFile } = require("./http");
 const { truncate } = require("./util");
 
 const JIKAN = "https://api.jikan.moe/v4";
@@ -168,13 +168,15 @@ const malStaff = peopleOf("staff");
 
 /** Finds the anime a screenshot was taken from and describes it. */
 async function traceEmbed(imageUrl, { adult = false } = {}) {
-  const { result } = await getJSON("https://api.trace.moe/search", { query: { url: imageUrl }, timeout: 60_000 });
+  // Sent as a file, because trace.moe cannot open every link.
+  const { result } = await getJSON("https://api.trace.moe/search", { method: "POST", body: await getPublicFile(imageUrl), timeout: 60_000 });
   if (!result?.length) return null;
   const [found] = result;
+  const sure = found.similarity >= 0.9; // trace.moe says that results below 90% are most likely wrong
   const media = await getAnilist(found.anilist);
   if (media.isAdult && !adult) return null;
   return new EmbedBuilder()
-    .setTitle(truncate(`Found! | ${media.title.english ?? media.title.romaji}`, 256))
+    .setTitle(truncate(`${sure ? "Found!" : "Not sure, but this is the closest"} | ${media.title.english ?? media.title.romaji}`, 256))
     .setDescription(`${truncate(plain(media.description), 200)} **[[Read More](${media.siteUrl})]**`)
     .addFields(
       {

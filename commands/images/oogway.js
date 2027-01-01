@@ -1,5 +1,5 @@
 const { oogway } = require("../../classes/memes");
-const { truncate } = require("../../classes/util");
+const { pictureText, truncate } = require("../../classes/util");
 
 module.exports = {
   name: "oogway",
@@ -7,6 +7,6 @@ module.exports = {
   usage: "<text>",
   async execute(message, args) {
     if (!args.length) return message.reply("Please provide text to display");
-    return message.channel.send({ files: [{ attachment: oogway(truncate(args.join(" "), 300)), name: "oogway.png" }] });
+    return message.channel.send({ files: [{ attachment: oogway(truncate(pictureText(message, args), 300)), name: "oogway.png" }] });
   },
 };

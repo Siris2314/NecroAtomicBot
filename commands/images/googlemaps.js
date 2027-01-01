@@ -9,6 +9,16 @@ const HEIGHT = 500;
 // OpenStreetMap asks programs to say what they are.
 const headers = { "User-Agent": "discord-map-command/1.0" };
 
+/** How far to zoom in, so that the whole place is on the map. */
+function zoomFor([south, north, west, east]) {
+  const height = (north - south) * 1.8;
+  const width = east - west;
+  // Far away islands, or land on both sides of the date line, stretch a country around the whole world.
+  if (width > 180) return height > 100 ? 4 : Math.max(3, fit(height));
+  return Math.max(2, Math.min(17, fit(Math.max(height, width, 0.001))));
+}
+const fit = (degrees) => Math.floor(Math.log2(360 / degrees)) + 1;
+
 /** Puts the map tiles around a place together and marks the place. */
 async function drawMap(latitude, longitude, zoom) {
   const size = TILE * 2 ** zoom;
@@ -60,8 +70,7 @@ module.exports = {
     await message.channel.sendTyping();
     const [place] = await getJSON("https://nominatim.openstreetmap.org/search", { query: { q, format: "jsonv2", limit: 1 }, headers });
     if (!place) return message.channel.send("I could not find that place");
-    const [south, north, west, east] = place.boundingbox.map(Number);
-    const zoom = Math.max(2, Math.min(17, Math.floor(Math.log2(360 / Math.max((north - south) * 1.8, east - west, 0.001))) + 1));
+    const zoom = zoomFor(place.boundingbox.map(Number));
     return message.channel.send({
       embeds: [
         new EmbedBuilder()
