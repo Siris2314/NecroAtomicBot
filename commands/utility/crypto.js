@@ -12,7 +12,8 @@ module.exports = {
     const query = rest.join(" ");
     if (!query) return message.channel.send("Please enter a currency and a coin, for example `usd btc`");
     const { coins } = await getJSON(`${API}/search`, { query: { query } });
-    const coin = coins.find((entry) => entry.symbol.toLowerCase() === query) ?? coins[0];
+    // The biggest coins come first. Small ones sometimes use the name of a big one as their symbol.
+    const coin = coins.find(({ symbol, name, id }) => [symbol, name, id].some((text) => text.toLowerCase() === query)) ?? coins[0];
     const [data] = coin ? await getJSON(`${API}/coins/markets`, { query: { vs_currency: currency, ids: coin.id } }).catch(() => []) : [];
     if (!data) return message.channel.send("Please enter in a valid currency/coin");
 
