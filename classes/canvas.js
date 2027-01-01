@@ -8,10 +8,11 @@ const asset = (name) => path.join(ASSETS, name);
 GlobalFonts.registerFromPath(asset("Poppins-Regular.ttf"), "Poppins");
 GlobalFonts.registerFromPath(asset("Poppins-SemiBold.ttf"), "Poppins Bold");
 GlobalFonts.registerFromPath(asset("Roboto-Black.ttf"), "Roboto Black");
+GlobalFonts.registerFromPath(require.resolve("canvacord/assets/fonts/NOTO_COLOR_EMOJI.ttf"), "Color Emoji");
 GlobalFonts.registerFromPath(asset("NotoSansKR-Regular.otf"), "Noto Sans KR");
 
-/** Font stack that also covers names written in Korean, Japanese or Chinese. */
-const font = (size, family = "Poppins") => `${size}px "${family}", "Noto Sans KR", sans-serif`;
+/** Font stack that also covers emojis, and names written in Korean, Japanese or Chinese. */
+const font = (size, family = "Poppins") => `${size}px "${family}", "Color Emoji", "Noto Sans KR", sans-serif`;
 
 /** Loads a picture from a buffer, a path or a URL. */
 const loadImage = async (source) =>
@@ -47,7 +48,16 @@ function fitText(ctx, text, x, y, maxWidth, size, family) {
 function wrapText(ctx, text, maxWidth) {
   const lines = [];
   let line = "";
-  for (const word of String(text).split(/\s+/)) {
+  const words = String(text).split(/\s+/).flatMap((word) => {
+    // A word that is wider than a whole line is cut into pieces.
+    const pieces = [""];
+    for (const char of word) {
+      if (pieces.at(-1) && ctx.measureText(pieces.at(-1) + char).width > maxWidth) pieces.push("");
+      pieces[pieces.length - 1] += char;
+    }
+    return pieces;
+  });
+  for (const word of words) {
     const candidate = line ? `${line} ${word}` : word;
     if (line && ctx.measureText(candidate).width > maxWidth) {
       lines.push(line);

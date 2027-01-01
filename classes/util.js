@@ -70,9 +70,21 @@ const parseColor = (text) => {
   return `#${hex.length === 3 ? [...hex].map((digit) => digit + digit).join("") : hex}`;
 };
 
+/** The words of a command for use in a picture, with names instead of the codes of mentions and custom emojis. */
+const pictureText = (message, args) =>
+  args
+    .join(" ")
+    .replace(/<@!?(\d+)>/g, (code, id) => {
+      const name = message.mentions.members?.get(id)?.displayName ?? message.mentions.users.get(id)?.displayName;
+      return name ? `@${name}` : code;
+    })
+    .replace(/<@&(\d+)>/g, (code, id) => (message.mentions.roles?.has(id) ? `@${message.mentions.roles.get(id).name}` : code))
+    .replace(/<#(\d+)>/g, (code, id) => (message.mentions.channels?.has(id) ? `#${message.mentions.channels.get(id).name}` : code))
+    .replace(/<a?:(\w+):\d+>/g, ":$1:");
+
 const isOwner = (userId) =>
   String(process.env.ownerid ?? "").split(/[\s,]+/).filter(Boolean).includes(userId);
 
 module.exports = {
-  truncate, chunk, random, shuffle, formatSeconds, formatDuration, parseCustomEmojis, unicodeEmojiUrl, parseColor, isOwner,
+  truncate, chunk, random, shuffle, formatSeconds, formatDuration, parseCustomEmojis, unicodeEmojiUrl, parseColor, pictureText, isOwner,
 };

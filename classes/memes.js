@@ -1,4 +1,5 @@
 // Pictures that are drawn by the bot itself.
+const { Canvas } = require("canvacord");
 const GIFEncoder = require("gif-encoder-2");
 const { asset, createCanvas, drawCircle, fitText, font, loadAvatar, loadImage, roundedPath, toPNG, wrapText } = require("./canvas");
 
@@ -175,6 +176,55 @@ async function simpCard(user) {
   ctx.font = font(300, "Poppins Bold");
   ctx.strokeText("SIMP", 500, 940);
   ctx.fillText("SIMP", 500, 940);
+  return toPNG(canvas);
+}
+
+/** The "change my mind" table with a text on its sign. */
+async function changeMyMind(text) {
+  const base = await loadImage(Canvas.assets.image.get("CHANGEMYMIND"));
+  const canvas = createCanvas(base.width, base.height);
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(base, 0, 0);
+  // The sign stands at an angle. Its free part is 320 wide and 110 high.
+  ctx.translate(310, 335);
+  ctx.rotate(-0.39575);
+  ctx.fillStyle = "#000000";
+  ctx.textBaseline = "middle";
+  let size = 52;
+  let lines;
+  do {
+    ctx.font = font(size);
+    lines = wrapText(ctx, text, 320);
+  } while (lines.length * size * 1.15 > 110 && --size > 9);
+  const top = 55 - ((lines.length - 1) * size * 1.15) / 2;
+  lines.forEach((line, i) => ctx.fillText(line, 12, top + i * size * 1.15));
+  return toPNG(canvas);
+}
+
+/** A comment below a YouTube video. */
+async function youtubeComment(user, text) {
+  const [base, avatar] = await Promise.all([Canvas.invert(Canvas.assets.image.get("YOUTUBE")).then(loadImage), loadAvatar(user, 128)]);
+  const canvas = createCanvas(base.width, base.height);
+  const ctx = canvas.getContext("2d");
+  ctx.font = font(18);
+  const lines = wrapText(ctx, text, 530);
+  const extra = (lines.length - 1) * 25;
+  canvas.height = base.height + extra;
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // The buttons below the comment move down when it has more than one line.
+  ctx.drawImage(base, 3, 95, base.width - 6, base.height - 98, 3, 95 + extra, base.width - 6, base.height - 98);
+  drawCircle(ctx, avatar, 17, 33, 52);
+  ctx.fillStyle = "#ffffff";
+  fitText(ctx, user.username, 92, 50, 350, 20);
+  const nameWidth = ctx.measureText(user.username).width;
+  ctx.fillStyle = "#909090";
+  ctx.font = font(15);
+  const minutes = Math.floor(Math.random() * 58) + 2;
+  ctx.fillText(`${minutes} minutes ago`, 92 + nameWidth + 15, 50);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = font(18);
+  lines.forEach((line, i) => ctx.fillText(line, 92, 80 + i * 25));
   return toPNG(canvas);
 }
 
@@ -364,5 +414,5 @@ async function logo({ svg, hex }) {
 }
 
 module.exports = {
-  colorify, crewmate, deepFry, emojiRows, logo, magik, oogway, petpet, pie, progress, ship, simpCard, spinningAvatar, swatch, tweet, whoWouldWin,
+  changeMyMind, colorify, crewmate, deepFry, emojiRows, logo, magik, oogway, petpet, pie, progress, ship, simpCard, spinningAvatar, swatch, tweet, whoWouldWin, youtubeComment,
 };
