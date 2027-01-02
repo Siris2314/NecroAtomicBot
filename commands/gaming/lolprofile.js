@@ -1,5 +1,5 @@
 const { guarded, reply } = require("../../classes/gaming");
-const { championNames, findPlayer, iconOf, leagueCard, masteryOf, rankText, ranksOf, summonerOf } = require("../../classes/league");
+const { capital, challengesOf, championNames, findPlayer, iconOf, leagueCard, masteryOf, rankText, ranksOf, summonerOf } = require("../../classes/league");
 
 module.exports = {
   name: "lolprofile",
@@ -8,7 +8,11 @@ module.exports = {
   execute: guarded(async (message, args) => {
     const player = await findPlayer(message, args);
     const summoner = await summonerOf(player);
-    const [ranks, mastery, nameOf, icon] = await Promise.all([ranksOf(player), masteryOf(player), championNames(), iconOf(summoner)]);
+    const [ranks, mastery, nameOf, icon, challenges] = await Promise.all([
+      ranksOf(player), masteryOf(player), championNames(), iconOf(summoner),
+      challengesOf(player).catch(() => undefined), // only an extra
+    ]);
+    const total = challenges?.totalPoints;
     const queue = (type) => rankText(ranks.find(({ queueType }) => queueType === type));
     return reply(
       message,
@@ -23,7 +27,8 @@ module.exports = {
           {
             name: "Best champions",
             value: mastery.slice(0, 3).map((entry) => `${nameOf(entry.championId)} · Mastery ${entry.championLevel} · ${entry.championPoints.toLocaleString("en-US")} points`).join("\n") || "None yet",
-          }
+          },
+          ...(total?.current ? [{ name: "Challenges", value: `**${capital(total.level)}** · ${total.current.toLocaleString("en-US")} points` }] : [])
         )
     );
   }),

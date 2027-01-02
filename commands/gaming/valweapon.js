@@ -12,9 +12,12 @@ module.exports = {
     const weapons = await getWeapons();
     if (!args.length) return reply(message, valorantCard().setTitle("Valorant weapons").setDescription(`${truncate(weapons.map(({ displayName }) => displayName).join(" · "), 3000)}\n\nAdd a name to see the damage.`));
     const weapon = findByName(weapons, args.join(" "), ({ displayName }) => displayName);
-    const type = weapon ? undefined : findByName(weapons.filter(({ shopData }) => shopData?.categoryText), args.join(" "), ({ shopData }) => shopData.categoryText)?.shopData.categoryText;
+    const inShop = weapons.filter(({ shopData }) => shopData?.category);
+    // The shop calls its groups "Rifles" or "Pistols", and the weapons themselves say "Assault Rifles" or "Sidearms".
+    const like = (nameOf) => findByName(inShop, args.join(" "), nameOf);
+    const type = weapon ? undefined : (like(({ shopData }) => shopData.category) ?? like(({ shopData }) => shopData.categoryText))?.shopData.category;
     if (type) {
-      const lines = weapons.filter(({ shopData }) => shopData?.categoryText === type).map(({ displayName, shopData }) => `**${displayName}** · ${shopData.cost ? `${shopData.cost} credits` : "Free"}`);
+      const lines = inShop.filter(({ shopData }) => shopData.category === type).map(({ displayName, shopData }) => `**${displayName}** · ${shopData.cost ? `${shopData.cost} credits` : "Free"}`);
       return reply(message, valorantCard().setTitle(type).setDescription(lines.join("\n")));
     }
     if (!weapon) throw new GameError("I don't know that weapon.");
