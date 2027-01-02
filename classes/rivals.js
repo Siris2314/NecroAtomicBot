@@ -59,6 +59,9 @@ async function texts(titles) {
 const clean = (text) =>
   String(text ?? "")
     .replace(/<ref[\s\S]*?<\/ref>/g, "")
+    .replace(/\{\{\{[^{}]*\}\}\}/g, "")
+    // Keys differ between PC and consoles: "{{#switch: | PC = Space | PS5 = X}}"
+    .replace(/\{\{#switch:[^{}]*?\|\s*PC\s*=\s*([^|{}]*?)\s*(?:\|[^{}]*)?\}\}/g, (_, key) => KEYS[key.toLowerCase()] ?? key)
     .replace(/\[\[File:[^\]]*\]\]/gi, "")
     .replace(/\[\[(?:[^|\]]*\|)?([^\]]*)\]\]/g, "$1")
     .replace(/\{\{ATC\|[^|}]*\|([^}]*)\}\}/g, "$1")
@@ -82,7 +85,7 @@ function parseSkills(text) {
     const description = clean(block.match(/^\s*\|\s*description\s*=([\s\S]*?)(?=<table|^\s*\}\}|^\s*\|)/m)?.[1]);
     const stats = [...block.matchAll(/<td[^>]*>\s*'''(.+?)'''\s*<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/g)]
       .map(([, label, value]) => [clean(label), clean(value)])
-      .filter(([label, value]) => STATS.test(label) && value && value.length <= 60)
+      .filter(([label, value], i, all) => STATS.test(label) && value && value.length <= 60 && all.findIndex(([other]) => other === label) === i)
       .slice(0, 5)
       .map(([label, value]) => `${label.charAt(0)}${label.slice(1).toLowerCase()}: ${value}`);
     return [{ name, key: KEYS[key.toLowerCase()] ?? key, description, stats }];
