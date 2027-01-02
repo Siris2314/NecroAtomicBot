@@ -4,7 +4,7 @@ const { Accounts, findPlayer, leagueCard, summonerOf } = require("../../classes/
 module.exports = {
   name: "lollink",
   description: "Saves your Riot ID, so that the League commands work without typing it",
-  usage: "<prefix> lollink <name#tag> <region>, or <prefix> lollink remove",
+  usage: "<prefix> lollink <name#tag> [region], or <prefix> lollink remove",
   execute: guarded(async (message, args) => {
     const User = message.author.id;
     if (args.length === 1 && args[0].toLowerCase() === "remove") {
@@ -14,6 +14,6 @@ module.exports = {
     const player = await findPlayer(message, args);
     await summonerOf(player);
     await Accounts.updateOne({ User }, { $set: { Name: player.name, Tag: player.tag, Region: player.region } }, { upsert: true });
-    return reply(message, leagueCard().setDescription(`✅ Saved **${player.name}#${player.tag}** (${player.regionName}). Now you can use \`lolprofile\`, \`lolmatches\` and \`lolmastery\` without a name.`));
+    return reply(message, leagueCard().setDescription(`✅ Saved **${player.name}#${player.tag}** (${player.regionName}). Now you can use \`lolprofile\`, \`lolmatches\`, \`lolmastery\` and \`lollive\` without a name.`));
   }),
 };

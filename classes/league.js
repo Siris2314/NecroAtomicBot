@@ -60,10 +60,17 @@ const findAccount = remember(30, (id) => {
   return riot("americas", `/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`).catch(orNothing);
 });
 
-/** Reads "Some Name#TAG euw". */
+/** The region where someone plays League, or undefined. */
+const findHome = remember(60, async (puuid) => {
+  const found = await riot("americas", `/riot/account/v1/region/by-game/lol/by-puuid/${puuid}`).catch(orNothing);
+  const server = found?.region?.toLowerCase();
+  return Object.keys(REGIONS).find((key) => REGIONS[key][1] === server);
+});
+
+/** Reads "Some Name#TAG euw". The region can be left out. */
 function parseRiotId(text) {
   const [, name, tag, region] = text.match(/^\s*([^#]{1,30}?)\s*#\s*([\p{L}\p{N}]{2,5})(?:\s+(\S+))?\s*$/u) ?? [];
-  if (!name) throw new GameError("Write the Riot ID with its tag and the region, for example `Hide on bush#KR1 kr`.");
+  if (!name) throw new GameError("Write the Riot ID with its tag, for example `Hide on bush#KR1`.");
   return { name, tag, region: region ? findRegion(region) : undefined };
 }
 
@@ -82,21 +89,18 @@ function assertAllowed(message) {
 async function findPlayer(message, args) {
   assertAllowed(message);
   let id;
-  const saved = await Accounts.findOne({ User: message.author.id }).lean();
-  if (args.length) {
-    id = parseRiotId(args.join(" "));
-    if (!id.region) {
-      if (!saved) throw new GameError(`Add the region behind the Riot ID: ${REGION_LIST}`);
-      id.region = saved.Region;
-    }
-  } else {
-    if (!saved) throw new GameError("Write a Riot ID, for example `Hide on bush#KR1 kr`, or save your own with the `lollink` command.");
+  if (args.length) id = parseRiotId(args.join(" "));
+  else {
+    const saved = await Accounts.findOne({ User: message.author.id }).lean();
+    if (!saved) throw new GameError("Write a Riot ID, for example `Hide on bush#KR1`, or save your own with the `lollink` command.");
     id = { name: saved.Name, tag: saved.Tag, region: saved.Region };
   }
   const account = await findAccount(JSON.stringify([id.name.toLowerCase(), id.tag.toLowerCase()]));
   if (!account) throw new GameError("There is no player with that Riot ID.");
-  const [regionName, server, cluster] = REGIONS[id.region];
-  return { puuid: account.puuid, name: account.gameName ?? id.name, tag: account.tagLine ?? id.tag, region: id.region, regionName, server, cluster };
+  const region = id.region ?? (await findHome(account.puuid));
+  if (!region) throw new GameError(`I could not find out where this player plays. Add the region behind the Riot ID: ${REGION_LIST}`);
+  const [regionName, server, cluster] = REGIONS[region];
+  return { puuid: account.puuid, name: account.gameName ?? id.name, tag: account.tagLine ?? id.tag, region, regionName, server, cluster };
 }
 
 const getSummoner = remember(5, async (key) => {
@@ -136,6 +140,30 @@ async function matchesOf({ cluster, puuid }) {
   // Riot does not allow showing custom games without the agreement of the players.
   return matches.filter((match) => match?.info && match.info.gameType !== "CUSTOM_GAME" && match.info.queueId !== 0);
 }
+
+const getLiveGame = remember(1, (key) => {
+  const [server, puuid] = key.split(" ");
+  return riot(server, `/lol/spectator/v5/active-games/by-summoner/${puuid}`).catch(orNothing);
+});
+/** The game that someone plays right now, or undefined. */
+const liveGameOf = (player) => getLiveGame(`${player.server} ${player.puuid}`);
+
+const getChallenges = remember(10, (key) => {
+  const [server, puuid] = key.split(" ");
+  return riot(server, `/lol/challenges/v1/player-data/${puuid}`).catch(orNothing);
+});
+const challengesOf = (player) => getChallenges(`${player.server} ${player.puuid}`);
+
+const getName = remember(6 * 60, async (puuid) => {
+  const account = await riot("americas", `/riot/account/v1/accounts/by-puuid/${puuid}`).catch(orNothing);
+  return account?.gameName ? `${account.gameName}#${account.tagLine}` : "Unknown player";
+});
+/** The ten best players in Ranked Solo with their names. */
+const getLadder = remember(30, async (server) => {
+  const { entries } = await riot(server, "/lol/league/v4/challengerleagues/by-queue/RANKED_SOLO_5x5");
+  const best = [...entries].sort((a, b) => b.leaguePoints - a.leaguePoints).slice(0, 10);
+  return Promise.all(best.map(async (entry) => ({ ...entry, name: await getName(entry.puuid) })));
+});
 
 const getStatus = remember(2, (server) => riot(server, "/lol/status/v4/platform-data"));
 
@@ -197,6 +225,6 @@ const queueName = ({ queueId, gameMode }) => QUEUES[queueId] ?? (queueId >= 830 
 const leagueCard = () => card(COLOR);
 
 module.exports = {
-  Accounts, DATA, REGIONS, REGION_LIST, championNames, findPlayer, findRegion, getChampion, getChampions, getItems, getRotation, getStatus, iconOf,
-  leagueCard, masteryOf, matchesOf, parseRiotId, queueName, rankText, ranksOf, summonerOf,
+  Accounts, DATA, REGIONS, assertAllowed, capital, challengesOf, championNames, findPlayer, findRegion, getChampion, getChampions, getItems, getLadder, getRotation, getStatus, iconOf,
+  leagueCard, liveGameOf, masteryOf, matchesOf, queueName, rankText, ranksOf, summonerOf,
 };
